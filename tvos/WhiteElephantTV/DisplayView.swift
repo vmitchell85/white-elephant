@@ -5,6 +5,9 @@ import SwiftUI
 /// "Now up" header, the steal-chain banner, a grid of every gift, and a
 /// sidebar with the next three players and the join QR code.
 ///
+/// When the host turns on the word cloud, it replaces the gift grid. Snow
+/// falls behind everything.
+///
 /// It uses the whole screen, ignoring tvOS's safe-area margins, and sizes the
 /// gift tiles and their text to fill whatever room the grid has left.
 struct DisplayView: View {
@@ -24,6 +27,7 @@ struct DisplayView: View {
         ZStack {
             LinearGradient(colors: [Color(red: 0.059, green: 0.165, blue: 0.114), Color(red: 0.039, green: 0.078, blue: 0.063)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
+            SnowView()
 
             if let state = store.state {
                 GeometryReader { screen in
@@ -76,7 +80,11 @@ struct DisplayView: View {
             }
 
             GeometryReader { area in
-                giftGrid(state, in: area.size)
+                if state.wordCloud {
+                    WordCloudView(gifts: state.gifts, size: area.size)
+                } else {
+                    giftGrid(state, in: area.size)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -258,5 +266,147 @@ struct QRCodeView: View {
         filter.correctionLevel = "M"
         guard let output = filter.outputImage else { return nil }
         return CIContext().createCGImage(output, from: output.extent)
+    }
+}
+
+/// The opened gifts as a word cloud, like the web display's: gifts stolen more
+/// are bigger, locked ones are dimmed, and the words are as big as fits.
+private struct WordCloudView: View {
+    let gifts: [GameState.Gift]
+    let size: CGSize
+
+    private static let palette: [Color] = [
+        Color(red: 0.992, green: 0.902, blue: 0.541), Color(red: 0.988, green: 0.647, blue: 0.647),
+        Color(red: 0.525, green: 0.937, blue: 0.675), Color(red: 0.576, green: 0.773, blue: 0.992),
+        Color(red: 0.976, green: 0.659, blue: 0.831), .white, Color(red: 0.992, green: 0.729, blue: 0.455),
+    ]
+    private static let hGap: CGFloat = 0.6 // in ems
+    private static let lineHeight: CGFloat = 1.2
+
+    var body: some View {
+        if gifts.isEmpty {
+            Text("No gifts opened yet").font(.system(size: 64, weight: .heavy)).opacity(0.6)
+                .frame(width: size.width, height: size.height)
+        } else {
+            let words = gifts.sorted { ($0.id * 7919) % 13 < ($1.id * 7919) % 13 }
+            let base = Self.fittingSize(for: words, in: size)
+            CenteredFlow(spacing: base * Self.hGap) {
+                ForEach(words) { gift in
+                    Text(gift.name)
+                        .font(.system(size: base * Self.weight(gift), weight: .heavy))
+                        .foregroundStyle(Self.palette[gift.id % Self.palette.count])
+                        .opacity(gift.locked ? 0.35 : 1)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .frame(width: size.width, height: size.height)
+        }
+    }
+
+    private static func weight(_ gift: GameState.Gift) -> CGFloat {
+        1 + CGFloat(gift.steals) * 0.45
+    }
+
+    /// Binary-searches the largest base font size whose wrapped lines fit.
+    private static func fittingSize(for words: [GameState.Gift], in size: CGSize) -> CGFloat {
+        var low: CGFloat = 8, high: CGFloat = 300
+        for _ in 0..<18 {
+            let mid = (low + high) / 2
+            if fits(words, base: mid, in: size) { low = mid } else { high = mid }
+        }
+        return low
+    }
+
+    private static func fits(_ words: [GameState.Gift], base: CGFloat, in size: CGSize) -> Bool {
+        let gap = base * hGap
+        var totalHeight: CGFloat = 0
+        var lineWidth: CGFloat = 0
+        var lineTallest: CGFloat = 0
+        for gift in words {
+            let fontSize = base * weight(gift)
+            let width = (gift.name as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: fontSize, weight: .heavy)]).width
+            if width > size.width { return false }
+            if lineWidth > 0, lineWidth + gap + width > size.width {
+                totalHeight += lineTallest * lineHeight
+                lineWidth = 0
+                lineTallest = 0
+            }
+            lineWidth += (lineWidth > 0 ? gap : 0) + width
+            lineTallest = max(lineTallest, fontSize)
+        }
+        totalHeight += lineTallest * lineHeight
+        return totalHeight <= size.height
+    }
+}
+
+/// Lays out views in centered rows, wrapping when a row is full.
+private struct CenteredFlow: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(subviews, width: proposal.width ?? .infinity)
+        let width = rows.map(\.width).max() ?? 0
+        let height = rows.reduce(0) { $0 + $1.height }
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = rows(subviews, width: bounds.width)
+        var y = bounds.midY - rows.reduce(0) { $0 + $1.height } / 2
+        for row in rows {
+            var x = bounds.midX - row.width / 2
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y + row.height / 2), anchor: .leading, proposal: .unspecified)
+                x += size.width + spacing
+            }
+            y += row.height
+        }
+    }
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [(indices: [Int], width: CGFloat, height: CGFloat)] {
+        var rows: [(indices: [Int], width: CGFloat, height: CGFloat)] = []
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            if let last = rows.last, !last.indices.isEmpty, last.width + spacing + size.width <= width {
+                rows[rows.count - 1].indices.append(index)
+                rows[rows.count - 1].width += spacing + size.width
+                rows[rows.count - 1].height = max(last.height, size.height)
+            } else {
+                rows.append(([index], size.width, size.height))
+            }
+        }
+        return rows
+    }
+}
+
+/// Snow falling behind everything. Each flake's position is a function of
+/// time, so the view keeps no state.
+private struct SnowView: View {
+    private struct Flake {
+        let x, y, radius, speed, phase: Double
+    }
+
+    private static let flakes: [Flake] = (0..<160).map { _ in
+        Flake(x: .random(in: 0...1), y: .random(in: 0...1), radius: .random(in: 1.5...5),
+              speed: .random(in: 0.02...0.07), phase: .random(in: 0...(2 * .pi)))
+    }
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                for flake in Self.flakes {
+                    let fall = flake.speed * (0.5 + flake.radius / 4)
+                    let y = (flake.y + time * fall).truncatingRemainder(dividingBy: 1.04) - 0.02
+                    let x = flake.x + sin(time + flake.phase) * 0.01
+                    let rect = CGRect(x: x * size.width - flake.radius, y: y * size.height - flake.radius,
+                                      width: flake.radius * 2, height: flake.radius * 2)
+                    context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.8)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

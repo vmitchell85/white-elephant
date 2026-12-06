@@ -31,6 +31,7 @@ struct GameState: Decodable, Equatable {
     let upNext: [Person]
     let gifts: [Gift]
     let wrappedCount: Int
+    let wordCloud: Bool
     let maxSteals: Int
     let playerCount: Int
     let joinUrl: String
