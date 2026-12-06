@@ -1,0 +1,133 @@
+@extends('layouts.app')
+
+@section('title', $state['name'])
+
+@section('content')
+<style>
+    .tv { height: 100vh; box-sizing: border-box; padding: 2.2vw; display: grid; grid-template-columns: minmax(0, 1fr) 26%; gap: 2vw; font-size: 1.25vw; overflow: hidden; }
+    .now { background: #b91c1c; border-radius: .8em; padding: 1.2em 1.6em; margin-bottom: 1em; }
+    .now .l { opacity: .8; font-size: .9em; }
+    .now .n { font-size: 3.2em; font-weight: 800; line-height: 1.1; }
+    .chain { background: #facc15; color: #222; border-radius: .6em; padding: .7em 1.2em; margin-bottom: 1em; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(var(--cols, 4), 1fr); gap: .8em; }
+    .g { background: #1d3b2c; border-radius: .6em; padding: .8em 1em; min-height: 5.5em; position: relative; }
+    .g.w { background: repeating-linear-gradient(45deg, #7f1d1d, #7f1d1d 8px, #991b1b 8px, #991b1b 16px); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.3em; }
+    .g.fr { outline: 3px solid #60a5fa; }
+    .g .t { font-weight: 700; }
+    .g.fr .t { padding-right: 4.5em; }
+    .g .h { opacity: .75; font-size: .9em; }
+    .dots { margin-top: .3em; letter-spacing: .15em; }
+    .f { position: absolute; top: .6em; right: .6em; font-size: .8em; background: #60a5fa; color: #000; padding: .1em .5em; border-radius: .3em; font-weight: 700; }
+    .side { display: flex; flex-direction: column; gap: 1.2em; }
+    .card { background: #0006; border-radius: .8em; padding: 1.2em; }
+    .row { display: flex; justify-content: space-between; padding: .4em 0; border-bottom: 1px solid #fff2; }
+    #snow { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 0; }
+    .tv { position: relative; z-index: 1; }
+    .cloud { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: center; gap: .1em .6em; height: 100%; overflow: hidden; line-height: 1.1; text-align: center; }
+    .cloud span { font-weight: 800; white-space: nowrap; }
+    .cloud span.locked { opacity: .35; }
+    .main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .main .fill { flex: 1; min-height: 0; }
+    .qr { width: 75%; margin: .8em auto; background: #fff; padding: .5em; border-radius: .4em; display: block; }
+</style>
+
+<canvas id="snow"></canvas>
+<div class="tv" id="tv"></div>
+
+<script>window.initialState = @json($state);</script>
+@endsection
+
+@push('scripts')
+<script type="module">
+    const tv = document.getElementById('tv');
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const label = (p) => p ? `#${p.number} ${esc(p.name)}` : '';
+
+    let render = function (s) {
+        const total = s.gifts.length + s.wrapped_count;
+        const cols = total > 20 ? 6 : total > 12 ? 5 : 4;
+        const dots = (n) => '●'.repeat(Math.min(n, s.max_steals)) + '○'.repeat(Math.max(0, s.max_steals - n));
+        const head = s.current
+            ? `<div class="l">${s.status === 'final_swap' ? 'FINAL SWAP' : 'NOW UP'}</div><div class="n">${label(s.current)}</div>`
+            : `<div class="n">${esc(s.name)}</div>`;
+
+        const gifts = s.gifts.map((g) => `
+            <div class="g${g.locked ? ' fr' : ''}">
+                ${g.locked ? '<span class="f">LOCKED</span>' : ''}
+                <div class="t">${esc(g.name)}</div>
+                <div class="h">${esc(g.holder?.name)}</div>
+                <div class="dots">${dots(g.steals)}</div>
+            </div>`).join('') + '<div class="g w">🎁 Wrapped</div>'.repeat(s.wrapped_count);
+
+        const next = s.up_next.length
+            ? s.up_next.map((p) => `<div class="row"><span>#${p.number}</span><span>${esc(p.name)}</span></div>`).join('')
+            : `<div class="row" style="opacity:.6"><span>${s.status === 'setup' ? `${s.player_count} joined so far` : 'Nobody else waiting'}</span></div>`;
+
+        tv.innerHTML = `
+            <div class="main">
+                <div class="now">${head}<div class="l">${esc(s.prompt)}</div></div>
+                ${s.banner ? `<div class="chain">${esc(s.banner)}</div>` : ''}
+                <div class="fill">${s.word_cloud ? cloud(s) : `<div class="grid" style="--cols:${cols}">${gifts}</div>`}</div>
+            </div>
+            <div class="side">
+                <div class="card"><b>Up next</b>${next}</div>
+                <div class="card" style="text-align:center"><b>Scan to join</b><img class="qr" src="${esc(s.qr_url)}" alt="Join QR code"><div style="opacity:.7;word-break:break-all">${esc(s.join_url.replace(/^https?:\/\//, ''))}</div></div>
+            </div>`;
+    }
+
+    const palette = ['#fde68a', '#fca5a5', '#86efac', '#93c5fd', '#f9a8d4', '#ffffff', '#fdba74'];
+
+    /** Gifts that have been stolen more are bigger; locked ones are dimmed. */
+    function cloud(s) {
+        if (!s.gifts.length) {
+            return '<div class="cloud"><span style="font-size:3em;opacity:.6">No gifts opened yet</span></div>';
+        }
+        const words = [...s.gifts].sort((a, b) => ((a.id * 7919) % 13) - ((b.id * 7919) % 13));
+        return `<div class="cloud" data-cloud>${words.map((g) => `<span class="${g.locked ? 'locked' : ''}" data-weight="${1 + g.steals * 0.45}" style="color:${palette[g.id % palette.length]}">${esc(g.name)}</span>`).join('')}</div>`;
+    }
+
+    /** Make the cloud's words as big as possible while still fitting. */
+    function fitCloud() {
+        const box = tv.querySelector('[data-cloud]');
+        if (!box) return;
+        const spans = [...box.children];
+        let lo = 4, hi = 400;
+        for (let i = 0; i < 18; i++) {
+            const mid = (lo + hi) / 2;
+            spans.forEach((el) => (el.style.fontSize = `${mid * el.dataset.weight}px`));
+            const fits = box.scrollHeight <= box.clientHeight && spans.every((el) => el.offsetWidth <= box.clientWidth);
+            fits ? (lo = mid) : (hi = mid);
+        }
+        spans.forEach((el) => (el.style.fontSize = `${lo * el.dataset.weight}px`));
+    }
+
+    const originalRender = render;
+    render = (s) => { originalRender(s); fitCloud(); };
+    addEventListener('resize', fitCloud);
+
+    /** Falling snow behind everything. */
+    const snow = document.getElementById('snow');
+    const ctx = snow.getContext('2d');
+    const flakes = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 3, speed: 0.02 + Math.random() * 0.05, drift: Math.random() * Math.PI * 2 }));
+    let last = performance.now();
+    function tick(now) {
+        const dt = Math.min((now - last) / 1000, 0.1);
+        last = now;
+        const w = (snow.width = innerWidth * devicePixelRatio), h = (snow.height = innerHeight * devicePixelRatio);
+        ctx.fillStyle = 'rgba(255,255,255,.8)';
+        for (const f of flakes) {
+            f.y += f.speed * dt * (0.5 + f.r / 4);
+            f.drift += dt;
+            if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
+            ctx.beginPath();
+            ctx.arc((f.x + Math.sin(f.drift) * 0.01) * w, f.y * h, f.r * devicePixelRatio, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    render(window.initialState);
+    window.onGameUpdated(async () => render(await (await fetch(@json(route('state')), { headers: { Accept: 'application/json' } })).json()));
+</script>
+@endpush

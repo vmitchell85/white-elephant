@@ -1,0 +1,441 @@
+<?php
+
+namespace App\Models;
+
+use App\Events\GameUpdated;
+use Closure;
+use Database\Factories\GameFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The party's one White Elephant game and its rules.
+ *
+ * The player whose turn it is is never stored: it is always the
+ * lowest-numbered player without a gift. Players who have not had a turn yet
+ * hold no gift and have the highest numbers, and a steal leaves exactly one
+ * earlier player (the victim) without a gift, so the victim acts next and the
+ * main order only moves on once someone opens a gift.
+ */
+#[Fillable(['name', 'status', 'blocked_gift_id', 'steal_chain', 'show_word_cloud'])]
+class Game extends Model
+{
+    /** @use HasFactory<GameFactory> */
+    use HasFactory;
+
+    public const MAX_STEALS = 3;
+
+    public const SETUP = 'setup';
+
+    public const PLAYING = 'playing';
+
+    public const FINAL_SWAP = 'final_swap';
+
+    public const FINISHED = 'finished';
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'steal_chain' => 'array',
+            'show_word_cloud' => 'boolean',
+        ];
+    }
+
+    public static function current(): self
+    {
+        return static::query()->first() ?? static::create(['name' => 'White Elephant', 'status' => self::SETUP]);
+    }
+
+    /**
+     * @return HasMany<Player, $this>
+     */
+    public function players(): HasMany
+    {
+        return $this->hasMany(Player::class);
+    }
+
+    /**
+     * @return HasMany<Gift, $this>
+     */
+    public function gifts(): HasMany
+    {
+        return $this->hasMany(Gift::class);
+    }
+
+    /**
+     * @return HasMany<GameAction, $this>
+     */
+    public function actions(): HasMany
+    {
+        return $this->hasMany(GameAction::class);
+    }
+
+    /**
+     * Numbered players without a gift, in turn order. The first one is up now.
+     *
+     * @return Collection<int, Player>
+     */
+    public function waitingPlayers(): Collection
+    {
+        return $this->players()->whereNotNull('number')->whereDoesntHave('gift')->orderBy('number')->get();
+    }
+
+    public function currentPlayer(): ?Player
+    {
+        return match ($this->status) {
+            self::PLAYING => $this->waitingPlayers()->first(),
+            self::FINAL_SWAP => $this->firstPlayer(),
+            default => null,
+        };
+    }
+
+    public function firstPlayer(): ?Player
+    {
+        return $this->players()->whereNotNull('number')->orderBy('number')->first();
+    }
+
+    public function wrappedCount(): int
+    {
+        return max(0, $this->players()->count() - $this->gifts()->count());
+    }
+
+    public function numbersDrawn(): bool
+    {
+        return $this->players()->whereNotNull('number')->exists();
+    }
+
+    public function acceptsPlayers(): bool
+    {
+        return in_array($this->status, [self::SETUP, self::PLAYING]);
+    }
+
+    /**
+     * Whether the player who is up may steal this gift right now.
+     */
+    public function canSteal(Gift $gift): bool
+    {
+        return $this->status === self::PLAYING
+            && ! $gift->isLocked()
+            && $gift->id !== $this->blocked_gift_id;
+    }
+
+    public function rename(string $name): void
+    {
+        $this->record('rename', "Event renamed to {$name}", fn () => $this->update(['name' => $name]));
+    }
+
+    /**
+     * Add a player. Once numbers are drawn, newcomers take the next number.
+     */
+    public function addPlayer(string $name, ?string $guestToken = null): Player
+    {
+        $this->ensure($this->acceptsPlayers(), 'The game is no longer taking new players.');
+
+        return $this->record('join', "{$name} joined", function () use ($name, $guestToken) {
+            $number = $this->numbersDrawn() ? $this->players()->max('number') + 1 : null;
+
+            return $this->players()->create(['name' => $name, 'number' => $number, 'guest_token' => $guestToken]);
+        });
+    }
+
+    public function renamePlayer(Player $player, string $name): void
+    {
+        $this->record('rename', "{$player->name} renamed to {$name}", fn () => $player->update(['name' => $name]));
+    }
+
+    public function removePlayer(Player $player): void
+    {
+        $this->ensure($this->status === self::SETUP, 'Players can only be removed before the game starts.');
+
+        $this->record('remove', "{$player->name} removed", fn () => $player->delete());
+    }
+
+    /**
+     * Give every player a random number from 1 to the number of players.
+     */
+    public function drawNumbers(): void
+    {
+        $this->ensure($this->status === self::SETUP, 'Numbers can only be drawn before the game starts.');
+        $this->ensure($this->players()->exists(), 'Add some players first.');
+
+        $this->record('draw', 'Numbers drawn', function () {
+            $players = $this->players()->get()->shuffle()->values();
+
+            foreach ($players as $index => $player) {
+                $player->update(['number' => $index + 1]);
+            }
+        });
+    }
+
+    /**
+     * Give a player a specific number; whoever had it takes this player's old number.
+     */
+    public function setNumber(Player $player, int $number): void
+    {
+        $this->ensure($this->status === self::SETUP, 'Numbers can only be changed before the game starts.');
+        $this->ensure($number >= 1, 'Numbers start at 1.');
+
+        $this->record('number', "{$player->name} set to #{$number}", function () use ($player, $number) {
+            $this->players()->where('number', $number)->whereKeyNot($player->id)->update(['number' => $player->number]);
+            $player->update(['number' => $number]);
+        });
+    }
+
+    public function start(): void
+    {
+        $this->ensure($this->status === self::SETUP, 'The game has already started.');
+        $this->ensure($this->players()->count() >= 2, 'You need at least 2 players.');
+        $this->ensure(! $this->players()->whereNull('number')->exists(), 'Every player needs a number. Draw numbers first.');
+
+        $this->record('start', 'Game started', fn () => $this->update(['status' => self::PLAYING]));
+    }
+
+    /**
+     * The player who is up opens a wrapped gift. This ends any steal chain and
+     * moves the main order on; after the last gift, player 1 gets the final swap.
+     */
+    public function open(string $giftName): Gift
+    {
+        $player = $this->currentPlayer();
+        $this->ensure($this->status === self::PLAYING && $player !== null, 'Nobody is up to open a gift.');
+        $this->ensure($this->wrappedCount() > 0, 'There are no wrapped gifts left.');
+
+        return $this->record('open', "{$player->label()} opened {$giftName}", function () use ($player, $giftName) {
+            $gift = $this->gifts()->create([
+                'name' => $giftName,
+                'holder_id' => $player->id,
+                'opened_by_id' => $player->id,
+            ]);
+
+            $this->update([
+                'blocked_gift_id' => null,
+                'steal_chain' => null,
+                'status' => $this->waitingPlayers()->isEmpty() ? self::FINAL_SWAP : self::PLAYING,
+            ]);
+
+            return $gift;
+        });
+    }
+
+    /**
+     * The player who is up steals an opened gift. The victim is up next and
+     * may not take this gift straight back.
+     */
+    public function steal(Gift $gift): void
+    {
+        $thief = $this->currentPlayer();
+        $this->ensure($this->status === self::PLAYING && $thief !== null, 'Nobody is up to steal.');
+        $this->ensure(! $gift->isLocked(), "{$gift->name} is locked after ".self::MAX_STEALS.' steals.');
+        $this->ensure($gift->id !== $this->blocked_gift_id, "{$thief->name} can't steal {$gift->name} straight back.");
+
+        $victim = $gift->holder;
+
+        $this->record('steal', "{$thief->label()} stole {$gift->name} from {$victim->label()}", function () use ($gift, $thief, $victim) {
+            $gift->update(['holder_id' => $thief->id, 'steal_count' => $gift->steal_count + 1]);
+
+            $this->update([
+                'blocked_gift_id' => $gift->id,
+                'steal_chain' => [...($this->steal_chain ?? []), [
+                    'thief' => $thief->name,
+                    'victim' => $victim->name,
+                    'gift' => $gift->name,
+                ]],
+            ]);
+        });
+    }
+
+    /**
+     * Player 1's final move: swap with any unlocked gift, or keep theirs (null).
+     */
+    public function finalSwap(?Gift $gift): void
+    {
+        $this->ensure($this->status === self::FINAL_SWAP, 'It is not time for the final swap.');
+        $first = $this->firstPlayer();
+
+        if ($gift === null) {
+            $this->record('keep', "{$first->label()} kept their gift", fn () => $this->update(['status' => self::FINISHED]));
+
+            return;
+        }
+
+        $this->ensure($gift->holder_id !== $first->id, 'That is already their gift.');
+        $this->ensure(! $gift->isLocked(), "{$gift->name} is locked after ".self::MAX_STEALS.' steals.');
+
+        $other = $gift->holder;
+        $mine = $first->gift;
+
+        $this->record('swap', "{$first->label()} swapped {$mine->name} for {$gift->name} with {$other->label()}", function () use ($gift, $first, $other, $mine) {
+            $mine->update(['holder_id' => $other->id]);
+            $gift->update(['holder_id' => $first->id, 'steal_count' => $gift->steal_count + 1]);
+            $this->update(['status' => self::FINISHED]);
+        });
+    }
+
+    /**
+     * Switch the TV screens between the gift grid and a word cloud of the
+     * opened gifts. This only changes the display, so it is not logged for undo.
+     */
+    public function showWordCloud(bool $show): void
+    {
+        $this->update(['show_word_cloud' => $show]);
+        $this->broadcastChange();
+    }
+
+    public function renameGift(Gift $gift, string $name): void
+    {
+        $this->record('rename', "{$gift->name} renamed to {$name}", fn () => $gift->update(['name' => $name]));
+    }
+
+    /**
+     * Restore the state from just before the latest action that has not been undone.
+     */
+    public function undo(): ?GameAction
+    {
+        $action = $this->actions()->whereNull('undone_at')->latest('id')->first();
+
+        if ($action === null) {
+            return null;
+        }
+
+        DB::transaction(function () use ($action) {
+            $this->restore($action->snapshot);
+            $action->update(['undone_at' => now()]);
+        });
+
+        $this->refresh()->broadcastChange();
+
+        return $action;
+    }
+
+    /**
+     * Run a change in a transaction, log it with a snapshot of the state before
+     * it, and tell connected screens.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $change
+     * @return T
+     */
+    protected function record(string $type, string $description, Closure $change): mixed
+    {
+        $result = DB::transaction(function () use ($type, $description, $change) {
+            $snapshot = $this->snapshot();
+            $result = $change();
+            $this->actions()->create(['type' => $type, 'description' => $description, 'snapshot' => $snapshot]);
+
+            return $result;
+        });
+
+        $this->refresh()->broadcastChange();
+
+        return $result;
+    }
+
+    /**
+     * @return array{game: array<string, mixed>, players: array<int, array<string, mixed>>, gifts: array<int, array<string, mixed>>}
+     */
+    protected function snapshot(): array
+    {
+        $this->refresh();
+
+        return [
+            'game' => $this->only(['name', 'status', 'blocked_gift_id', 'steal_chain']),
+            'players' => $this->players()->get()->map->only(['id', 'name', 'number', 'guest_token'])->all(),
+            'gifts' => $this->gifts()->get()->map->only(['id', 'name', 'holder_id', 'opened_by_id', 'steal_count'])->all(),
+        ];
+    }
+
+    /**
+     * @param  array{game: array<string, mixed>, players: array<int, array<string, mixed>>, gifts: array<int, array<string, mixed>>}  $snapshot
+     */
+    protected function restore(array $snapshot): void
+    {
+        $this->update($snapshot['game']);
+
+        $this->gifts()->whereNotIn('id', array_column($snapshot['gifts'], 'id'))->delete();
+        $this->players()->whereNotIn('id', array_column($snapshot['players'], 'id'))->delete();
+
+        $now = now();
+        $stamp = fn (array $row): array => [...$row, 'game_id' => $this->id, 'created_at' => $now, 'updated_at' => $now];
+
+        if ($snapshot['players'] !== []) {
+            Player::upsert(array_map($stamp, $snapshot['players']), ['id'], ['name', 'number', 'guest_token', 'updated_at']);
+        }
+
+        if ($snapshot['gifts'] !== []) {
+            Gift::upsert(array_map($stamp, $snapshot['gifts']), ['id'], ['name', 'holder_id', 'opened_by_id', 'steal_count', 'updated_at']);
+        }
+    }
+
+    protected function broadcastChange(): void
+    {
+        rescue(fn () => GameUpdated::dispatch($this->id));
+    }
+
+    protected function ensure(bool $condition, string $message): void
+    {
+        if (! $condition) {
+            throw ValidationException::withMessages(['game' => $message]);
+        }
+    }
+
+    /**
+     * Everything the TV screens and guest pages show.
+     *
+     * @return array<string, mixed>
+     */
+    public function displayState(): array
+    {
+        $current = $this->currentPlayer();
+        $chain = $this->steal_chain ?? [];
+        $person = fn (?Player $player): ?array => $player?->only(['number', 'name']);
+
+        $banner = null;
+        if ($this->status === self::PLAYING && $chain !== []) {
+            $steps = collect($chain)->take(-2)->map(fn (array $step): string => "{$step['thief']} stole the {$step['gift']} from {$step['victim']}");
+            $last = end($chain);
+            $banner = 'Steal in progress: '.(count($chain) > 2 ? '… → ' : '').$steps->implode(' → ')." → {$last['victim']}'s turn (can't take the {$last['gift']} straight back)";
+        }
+
+        $prompt = match ($this->status) {
+            self::SETUP => 'Scan the code to join. The game starts soon!',
+            self::PLAYING => $this->gifts()->exists() ? 'Open a wrapped gift or steal an unlocked one' : 'Open a wrapped gift',
+            self::FINAL_SWAP => 'Final swap: keep your gift or swap with any unlocked gift',
+            self::FINISHED => 'Game over. Enjoy your gifts!',
+        };
+
+        return [
+            'name' => $this->name,
+            'status' => $this->status,
+            'current' => $person($current),
+            'prompt' => $prompt,
+            'banner' => $banner,
+            'up_next' => $this->status === self::PLAYING
+                ? $this->waitingPlayers()->reject(fn (Player $player) => $player->id === $current?->id)->take(3)->map($person)->values()->all()
+                : [],
+            'gifts' => $this->gifts()->with('holder')->orderBy('id')->get()->map(fn (Gift $gift): array => [
+                'id' => $gift->id,
+                'name' => $gift->name,
+                'holder' => $person($gift->holder),
+                'steals' => $gift->steal_count,
+                'locked' => $gift->isLocked(),
+                'blocked' => $gift->id === $this->blocked_gift_id,
+            ])->all(),
+            'wrapped_count' => $this->wrappedCount(),
+            'word_cloud' => $this->show_word_cloud,
+            'max_steals' => self::MAX_STEALS,
+            'player_count' => $this->players()->count(),
+            'join_url' => route('join'),
+            'qr_url' => route('qr'),
+            'reverb' => config('broadcasting.connections.reverb.client'),
+        ];
+    }
+}

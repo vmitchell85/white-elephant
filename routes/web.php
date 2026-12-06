@@ -1,0 +1,37 @@
+<?php
+
+use App\Http\Controllers\DisplayController;
+use App\Http\Controllers\GuestController;
+use App\Http\Controllers\HostController;
+use App\Http\Middleware\EnsureHost;
+use Illuminate\Support\Facades\Route;
+
+Route::redirect('/', '/join');
+
+Route::get('/join', [GuestController::class, 'showJoin'])->name('join');
+Route::post('/join', [GuestController::class, 'join'])->middleware('throttle:20,1');
+Route::get('/me', [GuestController::class, 'me'])->name('me');
+
+Route::get('/display', [DisplayController::class, 'show'])->name('display');
+Route::get('/api/state', [DisplayController::class, 'state'])->name('state');
+Route::get('/qr.svg', [DisplayController::class, 'qr'])->name('qr');
+
+Route::get('/host/login', [HostController::class, 'showLogin'])->name('host.login');
+Route::post('/host/login', [HostController::class, 'login'])->middleware('throttle:10,1');
+
+Route::prefix('host')->name('host')->middleware(EnsureHost::class)->controller(HostController::class)->group(function () {
+    Route::get('/', 'show');
+    Route::post('/name', 'rename')->name('.rename');
+    Route::post('/players', 'addPlayer')->name('.players.store');
+    Route::patch('/players/{player}/name', 'renamePlayer')->name('.players.rename');
+    Route::patch('/players/{player}/number', 'setNumber')->name('.players.number');
+    Route::delete('/players/{player}', 'removePlayer')->name('.players.destroy');
+    Route::post('/draw', 'draw')->name('.draw');
+    Route::post('/start', 'start')->name('.start');
+    Route::post('/open', 'open')->name('.open');
+    Route::post('/steal/{gift}', 'steal')->name('.steal');
+    Route::post('/final-swap', 'finalSwap')->name('.final-swap');
+    Route::patch('/gifts/{gift}', 'renameGift')->name('.gifts.rename');
+    Route::post('/undo', 'undo')->name('.undo');
+    Route::post('/word-cloud', 'wordCloud')->name('.word-cloud');
+});

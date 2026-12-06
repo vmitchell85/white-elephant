@@ -1,0 +1,32 @@
+# XcodeGen spec for the tvOS display app. The generated WhiteElephantTV.xcodeproj
+# is committed, so XcodeGen is only needed after changing this file:
+#   brew install xcodegen && cd tvos && xcodegen
+name: WhiteElephantTV
+options:
+  bundleIdPrefix: com.vmitchell85
+  deploymentTarget:
+    tvOS: "17.0"
+targets:
+  WhiteElephantTV:
+    type: application
+    platform: tvOS
+    sources: [WhiteElephantTV]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vmitchell85.WhiteElephantTV
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: White Elephant
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        # The Laravel app's APP_URL. It can also be changed on the TV (Play/Pause).
+        SERVER_URL: "https://we.krakero.dev"
+    info:
+      path: WhiteElephantTV/Info.plist
+      properties:
+        ServerURL: $(SERVER_URL)
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          # Allows plain http for testing against a local machine; production uses https.
+          NSAllowsArbitraryLoads: true
