@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  * earlier player (the victim) without a gift, so the victim acts next and the
  * main order only moves on once someone opens a gift.
  */
-#[Fillable(['name', 'status', 'blocked_gift_id', 'steal_chain', 'show_word_cloud'])]
+#[Fillable(['name', 'status', 'blocked_gift_id', 'steal_chain', 'show_word_cloud', 'show_numbers'])]
 class Game extends Model
 {
     /** @use HasFactory<GameFactory> */
@@ -46,6 +46,7 @@ class Game extends Model
         return [
             'steal_chain' => 'array',
             'show_word_cloud' => 'boolean',
+            'show_numbers' => 'boolean',
         ];
     }
 
@@ -143,6 +144,33 @@ class Game extends Model
             $number = $this->numbersDrawn() ? $this->players()->max('number') + 1 : null;
 
             return $this->players()->create(['name' => $name, 'number' => $number, 'guest_token' => $guestToken]);
+        });
+    }
+
+    /**
+     * Add a player at a random spot among the players who haven't had a turn
+     * yet, never ahead of whoever is up now. Everyone from that spot on moves
+     * back one number. Before numbers are drawn this is a normal add.
+     */
+    public function insertPlayerRandomly(string $name): Player
+    {
+        $this->ensure($this->acceptsPlayers(), 'The game is no longer taking new players.');
+
+        if (! $this->numbersDrawn()) {
+            return $this->addPlayer($name);
+        }
+
+        $last = (int) $this->players()->max('number') + 1;
+        $first = match ($this->status) {
+            self::SETUP => 1,
+            default => $this->waitingPlayers()->skip(1)->first()?->number ?? $last,
+        };
+        $number = random_int($first, $last);
+
+        return $this->record('join', "{$name} joined at #{$number}", function () use ($name, $number) {
+            $this->players()->where('number', '>=', $number)->increment('number');
+
+            return $this->players()->create(['name' => $name, 'number' => $number]);
         });
     }
 
@@ -289,6 +317,17 @@ class Game extends Model
         $this->broadcastChange();
     }
 
+    /**
+     * Show or hide players' numbers on the TV screens and guest pages, for
+     * example to reveal the draw later. The host panel always shows them.
+     * Display-only, so it is not logged for undo.
+     */
+    public function showNumbers(bool $show): void
+    {
+        $this->update(['show_numbers' => $show]);
+        $this->broadcastChange();
+    }
+
     public function renameGift(Gift $gift, string $name): void
     {
         $this->record('rename', "{$gift->name} renamed to {$name}", fn () => $gift->update(['name' => $name]));
@@ -396,7 +435,7 @@ class Game extends Model
     {
         $current = $this->currentPlayer();
         $chain = $this->steal_chain ?? [];
-        $person = fn (?Player $player): ?array => $player?->only(['number', 'name']);
+        $person = fn (?Player $player): ?array => $player ? ['number' => $this->show_numbers ? $player->number : null, 'name' => $player->name] : null;
 
         $banner = null;
         if ($this->status === self::PLAYING && $chain !== []) {
@@ -431,6 +470,7 @@ class Game extends Model
             ])->all(),
             'wrapped_count' => $this->wrappedCount(),
             'word_cloud' => $this->show_word_cloud,
+            'show_numbers' => $this->show_numbers,
             'max_steals' => self::MAX_STEALS,
             'player_count' => $this->players()->count(),
             'join_url' => route('join'),

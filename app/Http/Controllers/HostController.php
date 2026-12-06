@@ -59,7 +59,16 @@ class HostController extends Controller
 
     public function addPlayer(Request $request): RedirectResponse
     {
-        Game::current()->addPlayer($request->validate(['name' => ['required', 'string', 'max:40']])['name']);
+        $name = $request->validate(['name' => ['required', 'string', 'max:40']])['name'];
+        $game = Game::current();
+
+        if ($request->boolean('random_spot')) {
+            $player = $game->insertPlayerRandomly($name);
+
+            return back()->with('status', "{$player->name} was placed at #{$player->number}.");
+        }
+
+        $game->addPlayer($name);
 
         return back();
     }
@@ -118,6 +127,13 @@ class HostController extends Controller
         $giftId = $request->validate(['gift_id' => ['nullable', 'integer', 'exists:gifts,id']])['gift_id'] ?? null;
 
         Game::current()->finalSwap($giftId ? Gift::findOrFail($giftId) : null);
+
+        return back();
+    }
+
+    public function numbers(Request $request): RedirectResponse
+    {
+        Game::current()->showNumbers($request->boolean('show'));
 
         return back();
     }

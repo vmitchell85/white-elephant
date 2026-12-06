@@ -76,4 +76,25 @@ class GuestAndDisplayTest extends TestCase
         $this->get('/display')->assertOk();
         $this->get('/qr.svg')->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
     }
+
+    public function test_hiding_numbers_hides_them_from_guests_and_screens_only(): void
+    {
+        $game = Game::current();
+        $game->addPlayer('Ann');
+        $game->addPlayer('Zoe', 'zoe-token');
+        $game->drawNumbers();
+        $game->start();
+        $game->showNumbers(false);
+
+        $this->getJson('/api/state')->assertJsonPath('current.number', null)->assertJsonPath('show_numbers', false);
+        $zoe = Player::where('name', 'Zoe')->first();
+        $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertDontSee("#{$zoe->number}");
+
+        config(['app.host_password' => 'elves']);
+        $this->withSession(['is_host' => true])->get('/host')->assertSee("#{$zoe->number}")->assertSee('Hidden');
+
+        $this->post('/host/numbers', ['show' => 1]);
+        $this->getJson('/api/state')->assertJsonPath('current.number', 1);
+        $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertSee("#{$zoe->number}");
+    }
 }

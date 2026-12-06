@@ -6,7 +6,7 @@ The app runs as **one container** built from the `Dockerfile`:
 - **Laravel Reverb** runs inside the same container on `127.0.0.1:8080`. nginx proxies `/app` (websockets) and `/apps` (Reverb's HTTP API) to it, so websockets use the app's own domain and HTTPS certificate. You don't need a second domain, port, or Coolify proxy rule.
 - **supervisord** keeps nginx, PHP-FPM and Reverb running.
 - **No queue worker or scheduler** is needed: game updates broadcast immediately (`ShouldBroadcastNow`) and nothing is scheduled.
-- On every start, the entrypoint waits for MySQL, runs `php artisan migrate --force`, then caches config and routes.
+- On every start, the entrypoint checks `APP_KEY` (the container exits with a clear error if Laravel can't use it), caches config and routes, and starts everything. Migrations run in the background (`docker/migrate.sh`), retrying every 5 seconds until MySQL accepts them, so the site and health check come up within seconds even if the database is slow to start.
 
 Every link (the QR code, the join page, and the websocket address sent to browsers and the TV app) comes from `APP_URL`. Changing the domain later only means changing `APP_URL` and redeploying.
 
@@ -58,6 +58,8 @@ REVERB_PORT=8080
 REVERB_SCHEME=http
 ```
 
+`APP_KEY` must be available at runtime: in Coolify, don't mark it as a build-only variable. Generate it on your own computer and paste the whole output, including `base64:`.
+
 `APP_URL` must match the domain exactly, including `https://`. The websocket address browsers use (`wss://we.krakero.dev/app/<key>`) is derived from it.
 
 ## 4. Deploy and check
@@ -108,6 +110,8 @@ You do **not** need to expose port 8080, add a second domain, or add custom Trae
 | Display updates only every 30 seconds; console shows `wss://… failed` | `APP_URL` doesn't match the real domain (check `https://`), or the browser has an old page: reload it. |
 | Logs show `Failed to listen on "tcp://127.0.0.1:8080": Address in use` | Something else in the container uses port 8080. Redeploy; if it continues, check you didn't add a second Reverb process or start command. |
 | Host actions are slow or error with `cURL error 7` / connection refused to `127.0.0.1:8080` | Reverb isn't running. Check the logs for why it exited (often a missing `REVERB_APP_KEY`/`SECRET`). Actions still save; screens catch up on their 30-second refresh. |
+| Container exits right away with `APP_KEY is not usable` | The key is missing at runtime or has the wrong length. Regenerate it with `echo "base64:$(openssl rand -base64 32)"`. |
+| Site is up but pages return 500; logs repeat `Migrations failed` or `SQLSTATE[HY000] [2002]` | The app can't reach MySQL. Use the database's internal host from step 1 and check that both resources are on the same Coolify server and network. |
 | Works on the laptop, not on the Apple TV | The TV app's server address is wrong. Press **Play/Pause** on the remote and enter `https://we.krakero.dev`. |
 
 ## Running the party

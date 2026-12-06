@@ -58,7 +58,7 @@ struct DisplayView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let current = state.current {
                     Text(state.status == "final_swap" ? "FINAL SWAP" : "NOW UP").font(.system(size: 34, weight: .semibold)).opacity(0.8)
-                    Text("#\(current.number ?? 0) \(current.name)").font(.system(size: 120, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.4)
+                    Text(current.number.map { "#\($0) \(current.name)" } ?? current.name).font(.system(size: 120, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.4)
                 } else {
                     Text(state.name).font(.system(size: 110, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.4)
                 }
@@ -196,7 +196,7 @@ struct DisplayView: View {
                 }
                 ForEach(state.upNext, id: \.self) { person in
                     HStack {
-                        Text("#\(person.number ?? 0)").fontWeight(.bold)
+                        Text(person.number.map { "#\($0)" } ?? "").fontWeight(.bold)
                         Spacer()
                         Text(person.name).lineLimit(1).minimumScaleFactor(0.6)
                     }

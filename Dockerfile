@@ -27,6 +27,7 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
 COPY docker/supervisord.conf /etc/supervisord.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
+COPY docker/migrate.sh /usr/local/bin/migrate
 COPY docker/php.ini "$PHP_INI_DIR/conf.d/zz-app.ini"
 
 WORKDIR /var/www/html
@@ -38,7 +39,7 @@ RUN composer dump-autoload --optimize --no-dev \
     && rm -f .env bootstrap/cache/*.php \
     && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs \
     && chown -R www-data:www-data storage bootstrap/cache \
-    && chmod +x /usr/local/bin/entrypoint
+    && chmod +x /usr/local/bin/entrypoint /usr/local/bin/migrate
 
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD wget -qO- http://127.0.0.1/up >/dev/null || exit 1

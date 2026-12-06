@@ -34,4 +34,5 @@ Route::prefix('host')->name('host')->middleware(EnsureHost::class)->controller(H
     Route::patch('/gifts/{gift}', 'renameGift')->name('.gifts.rename');
     Route::post('/undo', 'undo')->name('.undo');
     Route::post('/word-cloud', 'wordCloud')->name('.word-cloud');
+    Route::post('/numbers', 'numbers')->name('.numbers');
 });

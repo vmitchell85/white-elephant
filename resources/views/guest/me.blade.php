@@ -8,7 +8,9 @@
     <h1 class="text-3xl font-extrabold">Hi {{ $player->name }}!</h1>
 
     <div class="rounded-2xl bg-red-700 p-6">
-        @if ($player->number)
+        @if ($player->number && ! $game->show_numbers)
+            <div class="text-lg font-semibold">Your number is drawn! The host will reveal it soon. Keep this page open.</div>
+        @elseif ($player->number)
             <div class="text-sm uppercase tracking-wide opacity-80">Your number</div>
             <div class="text-7xl font-extrabold" data-testid="number">#{{ $player->number }}</div>
         @else
@@ -22,7 +24,7 @@
             @if ($player->gift->isLocked()) It's locked, so it's yours to keep! @endif
         @elseif ($game->status === \App\Models\Game::FINISHED)
             The game is over.
-        @elseif ($turnsBefore === false)
+        @elseif ($turnsBefore === false || (! $game->show_numbers && ! ($game->status === \App\Models\Game::PLAYING && $turnsBefore === 0)))
             Hang tight.
         @elseif ($game->status === \App\Models\Game::PLAYING && $turnsBefore === 0)
             <b class="text-yellow-300">It's your turn!</b> Open a wrapped gift or steal one.

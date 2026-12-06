@@ -41,7 +41,7 @@
 <script type="module">
     const tv = document.getElementById('tv');
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const label = (p) => p ? `#${p.number} ${esc(p.name)}` : '';
+    const label = (p) => p ? `${p.number ? `#${p.number} ` : ''}${esc(p.name)}` : '';
 
     let render = function (s) {
         const total = s.gifts.length + s.wrapped_count;
@@ -60,7 +60,7 @@
             </div>`).join('') + '<div class="g w">🎁 Wrapped</div>'.repeat(s.wrapped_count);
 
         const next = s.up_next.length
-            ? s.up_next.map((p) => `<div class="row"><span>#${p.number}</span><span>${esc(p.name)}</span></div>`).join('')
+            ? s.up_next.map((p) => `<div class="row"><span>${p.number ? `#${p.number}` : ''}</span><span>${esc(p.name)}</span></div>`).join('')
             : `<div class="row" style="opacity:.6"><span>${s.status === 'setup' ? `${s.player_count} joined so far` : 'Nobody else waiting'}</span></div>`;
 
         tv.innerHTML = `

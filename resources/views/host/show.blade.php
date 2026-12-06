@@ -19,6 +19,11 @@
         </form>
         <span class="rounded-full bg-white/10 px-3 py-1 text-sm uppercase tracking-wide" data-testid="status">{{ str_replace('_', ' ', $game->status) }}</span>
         <a href="{{ route('display') }}" target="_blank" class="{{ $ghost }}">TV display ↗</a>
+        <form method="POST" action="{{ route('host.numbers') }}">
+            @csrf
+            <input type="hidden" name="show" value="{{ $game->show_numbers ? 0 : 1 }}">
+            <button class="{{ $ghost }} {{ $game->show_numbers ? '' : 'border-yellow-400 bg-yellow-400/20 text-yellow-200' }}" aria-pressed="{{ $game->show_numbers ? 'false' : 'true' }}">🔢 Numbers on TV & phones: {{ $game->show_numbers ? 'Shown' : 'Hidden' }}</button>
+        </form>
         <form method="POST" action="{{ route('host.word-cloud') }}">
             @csrf
             <input type="hidden" name="show" value="{{ $game->show_word_cloud ? 0 : 1 }}">
@@ -121,6 +126,9 @@
                         @csrf
                         <input name="name" required maxlength="40" placeholder="Add a player by name" class="{{ $input }} min-w-0 flex-1" aria-label="Player name">
                         <button class="{{ $button }}">Add</button>
+                        @if ($game->numbersDrawn())
+                            <button name="random_spot" value="1" class="{{ $ghost }}" title="Put them at a random spot among the players who haven't gone yet">🎲 Random spot</button>
+                        @endif
                     </form>
                 @endif
                 <ul class="divide-y divide-white/10">

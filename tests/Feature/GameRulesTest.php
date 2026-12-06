@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Game;
 use App\Models\Gift;
 use App\Models\Player;
+use Database\Seeders\HalfwaySeeder;
+use Database\Seeders\LobbySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -183,6 +185,43 @@ class GameRulesTest extends TestCase
 
         $game->open('Scarf');
         $this->assertSame('Bob', $this->gift('Scarf')->holder->name);
+    }
+
+    public function test_random_insert_only_lands_among_players_who_have_not_gone(): void
+    {
+        $game = $this->startGame(['Ann', 'Bob', 'Cat', 'Dan', 'Eve']);
+        $game->open('Mug');
+        $game->open('Socks');
+        $game->steal($this->gift('Mug')); // Cat steals from Ann: Ann (#1) is up, Dan and Eve haven't gone.
+
+        foreach (range(1, 20) as $i) {
+            $inserted = $game->insertPlayerRandomly("New {$i}");
+
+            $this->assertGreaterThanOrEqual(4, $inserted->number);
+            $this->assertSame('Ann', $game->currentPlayer()->name);
+            $this->assertSame([1, 2, 3], [$this->player('Ann')->number, $this->player('Bob')->number, $this->player('Cat')->number]);
+            $this->assertSame(range(1, 5 + $i), Player::orderBy('number')->pluck('number')->all());
+            $this->assertLessThan($this->player('Eve')->number, $this->player('Dan')->number);
+        }
+
+        $game->undo();
+        $this->assertSame(range(1, 24), Player::orderBy('number')->pluck('number')->all());
+    }
+
+    public function test_seeders_build_the_lobby_and_a_halfway_game(): void
+    {
+        $this->seed(LobbySeeder::class);
+        $game = Game::current();
+        $this->assertSame(Game::SETUP, $game->status);
+        $this->assertSame(range(1, 25), Player::orderBy('number')->pluck('number')->all());
+
+        $this->seed(HalfwaySeeder::class);
+        $game = Game::current();
+        $this->assertSame(Game::PLAYING, $game->status);
+        $this->assertSame(25, Player::count());
+        $this->assertSame(13, Gift::count());
+        $this->assertTrue(Gift::all()->contains(fn (Gift $gift) => $gift->isLocked()));
+        $this->assertCount(2, $game->steal_chain);
     }
 
     public function test_undo_brings_back_a_removed_player(): void
