@@ -58,15 +58,57 @@ REVERB_PORT=8080
 REVERB_SCHEME=http
 ```
 
-`APP_URL` must match the domain exactly, including `https://`. The websocket address browsers use (`wss://<domain>/app/<key>`) is derived from it.
+`APP_URL` must match the domain exactly, including `https://`. The websocket address browsers use (`wss://we.krakero.dev/app/<key>`) is derived from it.
 
 ## 4. Deploy and check
 
 1. Click **Deploy**. The first build takes a few minutes.
-2. Open `https://<domain>/display`. It should show the event name and a QR code. In the browser console, `Echo.connector.pusher.connection.state` should be `"connected"`.
-3. Open `https://<domain>/host`, sign in with `HOST_PASSWORD`, and add a player. The display updates within a second.
+2. Open `https://we.krakero.dev/display`. It should show the event name and a QR code. In the browser console, `Echo.connector.pusher.connection.state` should be `"connected"`.
+3. Open `https://we.krakero.dev/host`, sign in with `HOST_PASSWORD`, and add a player. The display updates within a second.
 
-If the display only refreshes every 30 seconds (its polling fallback), the websocket isn't connecting. Check that `APP_URL` is right and look at the app's logs for Reverb errors.
+If the display only refreshes every 30 seconds (its polling fallback), the websocket isn't connecting. See the Reverb section below.
+
+## Laravel Reverb (live updates)
+
+**You don't start Reverb yourself, and it doesn't need its own Coolify resource.** The container's supervisord runs `php artisan reverb:start --host=127.0.0.1 --port=8080` next to nginx and PHP-FPM, and restarts it if it crashes (see `docker/supervisord.conf`). Coolify only needs port 80.
+
+How the pieces connect:
+
+```text
+Browser / Apple TV ──wss://we.krakero.dev/app/<REVERB_APP_KEY>──▶ Coolify proxy (TLS)
+    ──▶ nginx :80 ──/app, /apps──▶ Reverb 127.0.0.1:8080
+Laravel (a host action) ──http://127.0.0.1:8080/apps/...──▶ Reverb ──▶ every connected screen
+```
+
+What it needs:
+
+- The `REVERB_*` variables from step 3. `REVERB_APP_KEY` and `REVERB_APP_SECRET` can be any random strings, but they must stay the same between deploys, or screens that are already open lose their connection until they reload.
+- `BROADCAST_CONNECTION=reverb`.
+- `REVERB_HOST=127.0.0.1`, `REVERB_PORT=8080`, `REVERB_SCHEME=http`. These tell Laravel where to *send* events inside the container. They are not the public address.
+- The public address that browsers and the TV use is worked out from `APP_URL` (`wss://we.krakero.dev:443/app/<key>`). Set `REVERB_PUBLIC_HOST`/`PORT`/`SCHEME` only if Reverb ever moves to a different host.
+
+You do **not** need to expose port 8080, add a second domain, or add custom Traefik/Caddy labels: Coolify's proxy passes websocket upgrades through to port 80 automatically, and nginx forwards them to Reverb.
+
+### Checking that Reverb is working
+
+1. In Coolify, open the app's **Logs**. After a deploy you should see `INFO  Starting server on 127.0.0.1:8080` from Reverb, and no repeated `exited: reverb` lines.
+2. From your own computer, open a websocket handshake through the whole chain (Coolify proxy → nginx → Reverb):
+   ```sh
+   curl -s -i -m3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+     -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+     "https://we.krakero.dev/app/<REVERB_APP_KEY>?protocol=7" | head -1
+   ```
+   `HTTP/1.1 101 Switching Protocols` means Reverb is reachable. A Laravel 404 page means nginx isn't forwarding `/app`; a `502` means Reverb isn't running.
+3. Open `/display`, then in the browser console run `Echo.connector.pusher.connection.state`. It should be `"connected"`. Add a player in `/host`; the display should change within a second.
+
+### Troubleshooting
+
+| Symptom | Likely cause |
+| --- | --- |
+| Display updates only every 30 seconds; console shows `wss://… failed` | `APP_URL` doesn't match the real domain (check `https://`), or the browser has an old page: reload it. |
+| Logs show `Failed to listen on "tcp://127.0.0.1:8080": Address in use` | Something else in the container uses port 8080. Redeploy; if it continues, check you didn't add a second Reverb process or start command. |
+| Host actions are slow or error with `cURL error 7` / connection refused to `127.0.0.1:8080` | Reverb isn't running. Check the logs for why it exited (often a missing `REVERB_APP_KEY`/`SECRET`). Actions still save; screens catch up on their 30-second refresh. |
+| Works on the laptop, not on the Apple TV | The TV app's server address is wrong. Press **Play/Pause** on the remote and enter `https://we.krakero.dev`. |
 
 ## Running the party
 
@@ -95,9 +137,9 @@ The app is in `tvos/`, a SwiftUI project for tvOS 17+ with no dependencies.
 3. The `SERVER_URL` build setting defaults to `https://we.krakero.dev`. Change it if the domain changes, or change it on the TV.
 4. Pair the Apple TV with Xcode (**Window → Devices and Simulators**; on the TV, **Settings → Remotes and Devices → Remote App and Devices**). Then choose it as the run destination and press Run.
 
-On the TV, press **Play/Pause** on the remote to change the server address. The app listens to Reverb on the same `wss://<domain>/app/...` address as the web display, and reloads `/api/state` every 30 seconds as a fallback.
+On the TV, press **Play/Pause** on the remote to change the server address. The app listens to Reverb on the same `wss://we.krakero.dev/app/...` address as the web display, and reloads `/api/state` every 30 seconds as a fallback.
 
-If you can't install the app in time, open `https://<domain>/display` in any browser on the TV (or AirPlay a laptop's browser). It has the same layout.
+If you can't install the app in time, open `https://we.krakero.dev/display` in any browser on the TV (or AirPlay a laptop's browser). It has the same layout.
 
 ## Local development
 
