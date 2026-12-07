@@ -30,12 +30,20 @@ struct DisplayView: View {
             SnowView()
 
             if let state = store.state {
-                GeometryReader { screen in
-                    HStack(alignment: .top, spacing: Self.edge) {
-                        main(state)
-                        sidebar(state).frame(width: screen.size.width * 0.25)
+                if state.wordCloud {
+                    // Word cloud mode: the cloud fills the screen and everything else hides.
+                    GeometryReader { area in
+                        WordCloudView(gifts: state.gifts, size: area.size)
                     }
                     .padding(Self.edge)
+                } else {
+                    GeometryReader { screen in
+                        HStack(alignment: .top, spacing: Self.edge) {
+                            main(state)
+                            sidebar(state).frame(width: screen.size.width * 0.25)
+                        }
+                        .padding(Self.edge)
+                    }
                 }
             } else {
                 VStack(spacing: 20) {
@@ -80,11 +88,7 @@ struct DisplayView: View {
             }
 
             GeometryReader { area in
-                if state.wordCloud {
-                    WordCloudView(gifts: state.gifts, size: area.size)
-                } else {
-                    giftGrid(state, in: area.size)
-                }
+                giftGrid(state, in: area.size)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -209,13 +213,29 @@ struct DisplayView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
 
+            if state.status == "setup" {
+                bigJoinCard(state)
+            } else {
+                smallJoinCard(state)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func joinText(_ state: GameState) -> String {
+        state.joinUrl.replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression)
+    }
+
+    /// Before the game starts, the QR code fills the rest of the sidebar.
+    private func bigJoinCard(_ state: GameState) -> some View {
             VStack(spacing: 12) {
                 Text("Scan to join").font(.system(size: 40, weight: .bold))
                 QRCodeView(text: state.joinUrl)
                     .padding(16)
                     .background(.white, in: RoundedRectangle(cornerRadius: 12))
                     .frame(maxHeight: .infinity)
-                Text(state.joinUrl.replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression))
+                Text(joinText(state))
                     .font(.system(size: 30)).opacity(0.75).lineLimit(1).minimumScaleFactor(0.5)
                 if !store.isLive {
                     Text("Reconnecting…").font(.system(size: 22)).foregroundStyle(Self.yellow)
@@ -224,8 +244,26 @@ struct DisplayView: View {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    /// Once the game has started, a small QR code for late arrivals.
+    private func smallJoinCard(_ state: GameState) -> some View {
+        HStack(spacing: 16) {
+            QRCodeView(text: state.joinUrl)
+                .padding(6)
+                .background(.white, in: RoundedRectangle(cornerRadius: 8))
+                .frame(width: 130, height: 130)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Late? Scan to join").font(.system(size: 24, weight: .semibold))
+                Text(joinText(state)).font(.system(size: 20)).opacity(0.7).lineLimit(2).minimumScaleFactor(0.5)
+                if !store.isLive {
+                    Text("Reconnecting…").font(.system(size: 18)).foregroundStyle(Self.yellow)
+                }
+            }
         }
-        .frame(maxHeight: .infinity)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
     }
 }
 

@@ -160,11 +160,6 @@
         </div>
 
         <aside class="space-y-6">
-            <section class="rounded-2xl bg-black/30 p-5 text-center">
-                <h2 class="font-bold">Guests join here</h2>
-                <img src="{{ route('qr') }}" alt="QR code for {{ route('join') }}" class="mx-auto my-3 w-48 rounded bg-white p-2">
-                <a href="{{ route('join') }}" class="break-all text-sm text-stone-300 underline">{{ route('join') }}</a>
-            </section>
             <section class="rounded-2xl bg-black/30 p-5">
                 <h2 class="mb-2 font-bold">Action log</h2>
                 <ol class="space-y-1 text-sm">

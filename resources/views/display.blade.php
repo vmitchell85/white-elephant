@@ -9,7 +9,8 @@
     .now .l { opacity: .8; font-size: .9em; }
     .now .n { font-size: 3.2em; font-weight: 800; line-height: 1.1; }
     .chain { background: #facc15; color: #222; border-radius: .6em; padding: .7em 1.2em; margin-bottom: 1em; font-weight: 600; }
-    .grid { display: grid; grid-template-columns: repeat(var(--cols, 4), 1fr); gap: .8em; }
+    .grid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: .8em; font-size: var(--scale, 1em); }
+    .g .t { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .g { background: #1d3b2c; border-radius: .6em; padding: .8em 1em; min-height: 5.5em; position: relative; }
     .g.w { background: repeating-linear-gradient(45deg, #7f1d1d, #7f1d1d 8px, #991b1b 8px, #991b1b 16px); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.3em; }
     .g.fr { outline: 3px solid #60a5fa; }
@@ -28,6 +29,11 @@
     .cloud span.locked { opacity: .35; }
     .main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
     .main .fill { flex: 1; min-height: 0; }
+    .tv.cloud-only { grid-template-columns: minmax(0, 1fr); }
+    .tv.cloud-only .cloud-full { height: 100%; min-height: 0; min-width: 0; }
+    .qr-small { display: flex; align-items: center; gap: .8em; padding: .8em; }
+    .qr-small img { width: 34%; background: #fff; padding: .3em; border-radius: .3em; }
+    .qr-small div { opacity: .7; font-size: .85em; word-break: break-all; }
     .qr { width: 75%; margin: .8em auto; background: #fff; padding: .5em; border-radius: .4em; display: block; }
 </style>
 
@@ -45,7 +51,8 @@
 
     let render = function (s) {
         const total = s.gifts.length + s.wrapped_count;
-        const cols = total > 20 ? 6 : total > 12 ? 5 : 4;
+        const cols = total > 24 ? 7 : total > 18 ? 6 : total > 12 ? 5 : 4;
+        const scale = { 4: 1, 5: .9, 6: .8, 7: .72 }[cols];
         const dots = (n) => '●'.repeat(Math.min(n, s.max_steals)) + '○'.repeat(Math.max(0, s.max_steals - n));
         const head = s.current
             ? `<div class="l">${s.status === 'final_swap' ? 'FINAL SWAP' : 'NOW UP'}</div><div class="n">${label(s.current)}</div>`
@@ -63,15 +70,28 @@
             ? s.up_next.map((p) => `<div class="row"><span>${p.number ? `#${p.number}` : ''}</span><span>${esc(p.name)}</span></div>`).join('')
             : `<div class="row" style="opacity:.6"><span>${s.status === 'setup' ? `${s.player_count} joined so far` : 'Nobody else waiting'}</span></div>`;
 
+        // Word cloud mode: the cloud fills the whole screen and everything else hides.
+        tv.classList.toggle('cloud-only', !!s.word_cloud);
+        if (s.word_cloud) {
+            tv.innerHTML = `<div class="cloud-full">${cloud(s)}</div>`;
+            return;
+        }
+
+        // Before the game the QR code is big; once it starts it shrinks to a corner card.
+        const joinText = esc(s.join_url.replace(/^https?:\/\//, ''));
+        const qr = s.status === 'setup'
+            ? `<div class="card" style="text-align:center"><b>Scan to join</b><img class="qr" src="${esc(s.qr_url)}" alt="Join QR code"><div style="opacity:.7;word-break:break-all">${joinText}</div></div>`
+            : `<div class="card qr-small"><img src="${esc(s.qr_url)}" alt="Join QR code"><div>Late? Scan to join<br>${joinText}</div></div>`;
+
         tv.innerHTML = `
             <div class="main">
                 <div class="now">${head}<div class="l">${esc(s.prompt)}</div></div>
                 ${s.banner ? `<div class="chain">${esc(s.banner)}</div>` : ''}
-                <div class="fill">${s.word_cloud ? cloud(s) : `<div class="grid" style="--cols:${cols}">${gifts}</div>`}</div>
+                <div class="fill"><div class="grid" style="--cols:${cols};--scale:${scale}em">${gifts}</div></div>
             </div>
             <div class="side">
                 <div class="card"><b>Up next</b>${next}</div>
-                <div class="card" style="text-align:center"><b>Scan to join</b><img class="qr" src="${esc(s.qr_url)}" alt="Join QR code"><div style="opacity:.7;word-break:break-all">${esc(s.join_url.replace(/^https?:\/\//, ''))}</div></div>
+                ${qr}
             </div>`;
     }
 
