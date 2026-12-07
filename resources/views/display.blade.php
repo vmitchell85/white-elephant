@@ -9,12 +9,13 @@
     .now .l { opacity: .8; font-size: .9em; }
     .now .n { font-size: 3.2em; font-weight: 800; line-height: 1.1; }
     .chain { background: #facc15; color: #222; border-radius: .6em; padding: .7em 1.2em; margin-bottom: 1em; font-weight: 600; }
-    .grid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: .8em; font-size: var(--scale, 1em); }
-    .g .t { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-    .g { background: #1d3b2c; border-radius: .6em; padding: .8em 1em; min-height: 5.5em; position: relative; }
-    .g .t { font-weight: 700; }
-    .g .h { opacity: .75; font-size: .9em; }
-    .dots { margin-top: .3em; letter-spacing: .15em; }
+    .grid { display: grid; height: 100%; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr)); gap: .8em; font-size: var(--scale, 1em); }
+    .g { background: #1d3b2c; border-radius: .6em; padding: .8em 1em; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: .5em; }
+    .g .t { font-weight: 800; font-size: 1.5em; line-height: 1.15; flex: 1 1 auto; min-height: 0; overflow: hidden; overflow-wrap: anywhere; }
+    .g .foot { flex-shrink: 0; }
+    .g .foot { display: flex; justify-content: space-between; align-items: baseline; gap: .6em; }
+    .g .h { opacity: .75; font-size: .95em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dots { letter-spacing: .15em; white-space: nowrap; }
     .empty { grid-column: 1 / -1; padding: 2em; text-align: center; font-size: 2em; opacity: .5; }
     .side { display: flex; flex-direction: column; gap: 1.2em; }
     .card { background: #0006; border-radius: .8em; padding: 1.2em; }
@@ -52,6 +53,8 @@
         const total = active.length;
         const cols = total > 24 ? 7 : total > 18 ? 6 : total > 12 ? 5 : 4;
         const scale = { 4: 1, 5: .9, 6: .8, 7: .72 }[cols];
+        // Rows share the height left under the header; at least 3 so a few gifts don't become giant cards.
+        const rows = Math.max(3, Math.ceil(total / cols));
         const dots = (n) => '●'.repeat(Math.min(n, s.max_steals)) + '○'.repeat(Math.max(0, s.max_steals - n));
         const head = s.current
             ? `<div class="l">${s.status === 'final_swap' ? 'FINAL SWAP' : 'NOW UP'}</div><div class="n">${label(s.current)}</div>`
@@ -60,8 +63,7 @@
         const gifts = active.length ? active.map((g) => `
             <div class="g">
                 <div class="t">${esc(g.name)}</div>
-                <div class="h">${esc(g.holder?.name)}</div>
-                <div class="dots">${dots(g.steals)}</div>
+                <div class="foot"><span class="dots">${dots(g.steals)}</span><span class="h">${esc(g.holder?.name)}</span></div>
             </div>`).join('') : `<div class="empty">${s.status === 'setup' ? 'Gifts show here once they are opened' : 'No gifts in play yet'}</div>`;
 
         const lockedCard = locked.length
@@ -89,7 +91,7 @@
             <div class="main">
                 <div class="now">${head}<div class="l">${esc(s.prompt)}</div></div>
                 ${s.banner ? `<div class="chain">${esc(s.banner)}</div>` : ''}
-                <div class="fill"><div class="grid" style="--cols:${cols};--scale:${scale}em">${gifts}</div></div>
+                <div class="fill"><div class="grid" style="--cols:${cols};--rows:${rows};--scale:${scale}em">${gifts}</div></div>
             </div>
             <div class="side">
                 <div class="card"><b>Up next</b>${next}</div>
@@ -124,9 +126,21 @@
         spans.forEach((el) => (el.style.fontSize = `${lo * el.dataset.weight}px`));
     }
 
+    /** Shrink any gift name that doesn't fit its card until it does. */
+    function fitTitles() {
+        for (const title of tv.querySelectorAll('.g .t')) {
+            title.style.fontSize = '';
+            let size = parseFloat(getComputedStyle(title).fontSize);
+            while (title.scrollHeight > title.clientHeight + 1 && size > 10) {
+                size *= 0.92;
+                title.style.fontSize = `${size}px`;
+            }
+        }
+    }
+
     const originalRender = render;
-    render = (s) => { originalRender(s); fitCloud(); };
-    addEventListener('resize', fitCloud);
+    render = (s) => { originalRender(s); fitCloud(); fitTitles(); };
+    addEventListener('resize', () => { fitCloud(); fitTitles(); });
 
     /** Falling snow behind everything. */
     const snow = document.getElementById('snow');

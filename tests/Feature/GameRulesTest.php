@@ -224,6 +224,26 @@ class GameRulesTest extends TestCase
         $this->assertCount(2, $game->steal_chain);
     }
 
+    public function test_reset_clears_the_game_back_to_setup(): void
+    {
+        config(['app.host_password' => 'elves']);
+        $game = $this->startGame(['Ann', 'Bob', 'Cat']);
+        $game->rename('Office party');
+        $game->open('Mug');
+        $game->steal($this->gift('Mug'));
+
+        $this->withSession(['is_host' => true])->post('/host/reset')->assertSessionHas('status');
+
+        $game->refresh();
+        $this->assertSame(Game::SETUP, $game->status);
+        $this->assertSame('Office party', $game->name);
+        $this->assertNull($game->steal_chain);
+        $this->assertSame(0, Player::count());
+        $this->assertSame(0, Gift::count());
+        $this->assertNull($game->undo());
+        $this->assertNull($game->addPlayer('Dan')->number);
+    }
+
     public function test_undo_brings_back_a_removed_player(): void
     {
         $game = Game::current();

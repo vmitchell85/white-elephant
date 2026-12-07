@@ -187,6 +187,22 @@ class Game extends Model
     }
 
     /**
+     * Start over: remove every player, gift, and logged action, and go back to
+     * setup. The event name and display toggles stay. This can't be undone.
+     */
+    public function reset(): void
+    {
+        DB::transaction(function () {
+            $this->gifts()->delete();
+            $this->players()->delete();
+            $this->actions()->delete();
+            $this->update(['status' => self::SETUP, 'blocked_gift_id' => null, 'steal_chain' => null]);
+        });
+
+        $this->refresh()->broadcastChange();
+    }
+
+    /**
      * Give every player a random number from 1 to the number of players.
      */
     public function drawNumbers(): void

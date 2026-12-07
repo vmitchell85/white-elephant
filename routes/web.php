@@ -33,6 +33,7 @@ Route::prefix('host')->name('host')->middleware(EnsureHost::class)->controller(H
     Route::post('/final-swap', 'finalSwap')->name('.final-swap');
     Route::patch('/gifts/{gift}', 'renameGift')->name('.gifts.rename');
     Route::post('/undo', 'undo')->name('.undo');
+    Route::post('/reset', 'reset')->name('.reset');
     Route::post('/word-cloud', 'wordCloud')->name('.word-cloud');
     Route::post('/numbers', 'numbers')->name('.numbers');
 });

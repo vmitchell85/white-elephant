@@ -152,6 +152,13 @@ class HostController extends Controller
         return back();
     }
 
+    public function reset(): RedirectResponse
+    {
+        Game::current()->reset();
+
+        return back()->with('status', 'The game was reset. Everyone needs to join again.');
+    }
+
     public function undo(): RedirectResponse
     {
         $action = Game::current()->undo();

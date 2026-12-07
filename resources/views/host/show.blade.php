@@ -33,6 +33,10 @@
             @csrf
             <button class="rounded-lg bg-yellow-400 px-4 py-2 font-bold text-stone-900 hover:bg-yellow-300">↶ Undo last action</button>
         </form>
+        <form method="POST" action="{{ route('host.reset') }}" onsubmit="return confirm('Reset the whole game? This removes every player, gift, and the action log, and it can\'t be undone.')">
+            @csrf
+            <button class="rounded-lg border border-red-400 px-3 py-1.5 text-sm text-red-300 hover:bg-red-500/20">⟲ Reset game</button>
+        </form>
     </header>
 
     @if (session('status'))
@@ -97,11 +101,21 @@
                 <ul class="divide-y divide-white/10">
                     @foreach ($gifts as $gift)
                         <li class="flex flex-wrap items-center gap-3 py-2" data-testid="gift-{{ $gift->id }}">
-                            <form method="POST" action="{{ route('host.gifts.rename', $gift) }}" class="flex min-w-0 flex-1 items-center gap-2">
-                                @csrf @method('PATCH')
-                                <input name="name" value="{{ $gift->name }}" class="{{ $input }} min-w-0 flex-1 py-1" aria-label="Gift name">
-                                <button class="{{ $ghost }}">Save</button>
-                            </form>
+                            <span class="min-w-0 flex-1 truncate font-semibold">{{ $gift->name }}</span>
+                            <button type="button" class="{{ $ghost }}" onclick="document.getElementById('gift-name-{{ $gift->id }}').showModal()" aria-label="Edit {{ $gift->name }}">Edit</button>
+                            <dialog id="gift-name-{{ $gift->id }}" class="m-auto w-full max-w-sm rounded-2xl bg-stone-900 p-6 text-stone-100 backdrop:bg-black/70">
+                                <form method="POST" action="{{ route('host.gifts.rename', $gift) }}" class="space-y-4">
+                                    @csrf @method('PATCH')
+                                    <label class="block">
+                                        <span class="text-sm text-stone-300">Gift name</span>
+                                        <input name="name" value="{{ $gift->name }}" required maxlength="80" class="{{ $input }} mt-1 w-full" autofocus>
+                                    </label>
+                                    <div class="flex justify-end gap-2">
+                                        <button type="button" class="{{ $ghost }}" onclick="this.closest('dialog').close()">Cancel</button>
+                                        <button class="{{ $button }}">Save</button>
+                                    </div>
+                                </form>
+                            </dialog>
                             <span class="w-32 truncate text-stone-300">{{ $gift->holder->label() }}</span>
                             <span class="tracking-widest" title="{{ $gift->steal_count }} of {{ Game::MAX_STEALS }} steals">{{ str_repeat('●', min($gift->steal_count, Game::MAX_STEALS)) }}{{ str_repeat('○', max(0, Game::MAX_STEALS - $gift->steal_count)) }}</span>
                             @if ($gift->isLocked())
@@ -144,11 +158,21 @@
                             @else
                                 <span class="w-12 font-bold">{{ $player->number ? "#{$player->number}" : '—' }}</span>
                             @endif
-                            <form method="POST" action="{{ route('host.players.rename', $player) }}" class="flex min-w-0 flex-1 items-center gap-2">
-                                @csrf @method('PATCH')
-                                <input name="name" value="{{ $player->name }}" class="{{ $input }} min-w-0 flex-1 py-1" aria-label="Name">
-                                <button class="{{ $ghost }}">Save</button>
-                            </form>
+                            <span class="min-w-0 flex-1 truncate">{{ $player->name }}</span>
+                            <button type="button" class="{{ $ghost }}" onclick="document.getElementById('rename-{{ $player->id }}').showModal()" aria-label="Edit {{ $player->name }}'s name">Edit</button>
+                            <dialog id="rename-{{ $player->id }}" class="m-auto w-full max-w-sm rounded-2xl bg-stone-900 p-6 text-stone-100 backdrop:bg-black/70">
+                                <form method="POST" action="{{ route('host.players.rename', $player) }}" class="space-y-4">
+                                    @csrf @method('PATCH')
+                                    <label class="block">
+                                        <span class="text-sm text-stone-300">Name for {{ $player->number ? "#{$player->number}" : 'this player' }}</span>
+                                        <input name="name" value="{{ $player->name }}" required maxlength="40" class="{{ $input }} mt-1 w-full" autofocus>
+                                    </label>
+                                    <div class="flex justify-end gap-2">
+                                        <button type="button" class="{{ $ghost }}" onclick="this.closest('dialog').close()">Cancel</button>
+                                        <button class="{{ $button }}">Save</button>
+                                    </div>
+                                </form>
+                            </dialog>
                             <span class="text-sm text-stone-400">{{ $player->guest_token ? '📱' : '' }} {{ $player->gift?->name }}</span>
                             @if ($game->status === Game::SETUP)
                                 <form method="POST" action="{{ route('host.players.destroy', $player) }}">@csrf @method('DELETE')<button class="{{ $ghost }} text-red-300" aria-label="Remove {{ $player->name }}">✕</button></form>
@@ -180,7 +204,7 @@
 <script type="module">
     window.onGameUpdated(() => {
         const typing = document.activeElement?.matches('input') && document.activeElement.value !== document.activeElement.defaultValue;
-        if (!typing) location.reload();
+        if (!typing && !document.querySelector('dialog[open]')) location.reload();
     });
 </script>
 @endpush

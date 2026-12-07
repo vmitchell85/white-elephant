@@ -136,22 +136,27 @@ struct DisplayView: View {
         }
     }
 
+    /// The gift's name large at the top; steal dots bottom-left and the holder bottom-right.
     private func giftCard(_ gift: GameState.Gift, maxSteals: Int, height: CGFloat) -> some View {
         let text = min(height * 0.2, 56)
-        return VStack(alignment: .leading, spacing: text * 0.15) {
+        return VStack(alignment: .leading, spacing: 0) {
             Text(gift.name)
-                .font(.system(size: text, weight: .bold))
+                .font(.system(size: text * 1.3, weight: .heavy))
                 .lineLimit(2)
-                .minimumScaleFactor(0.6)
-            Text(gift.holder?.name ?? "")
-                .font(.system(size: text * 0.8))
-                .opacity(0.8)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Spacer(minLength: 0)
-            Text(String(repeating: "●", count: min(gift.steals, maxSteals)) + String(repeating: "○", count: max(0, maxSteals - gift.steals)))
-                .font(.system(size: text * 0.85))
-                .tracking(text * 0.2)
+                .minimumScaleFactor(0.5)
+            Spacer(minLength: text * 0.2)
+            HStack(alignment: .firstTextBaseline, spacing: text * 0.4) {
+                Text(String(repeating: "●", count: min(gift.steals, maxSteals)) + String(repeating: "○", count: max(0, maxSteals - gift.steals)))
+                    .font(.system(size: text * 0.75))
+                    .tracking(text * 0.15)
+                    .fixedSize()
+                Spacer(minLength: 0)
+                Text(gift.holder?.name ?? "")
+                    .font(.system(size: text * 0.8))
+                    .opacity(0.8)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
         }
         .padding(text * 0.55)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
