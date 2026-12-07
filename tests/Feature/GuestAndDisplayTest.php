@@ -19,6 +19,7 @@ class GuestAndDisplayTest extends TestCase
         $game->addPlayer('Bob');
         $game->drawNumbers();
         $game->start();
+        $game->showNumbers(true);
 
         $response = $this->post('/join', ['name' => 'Zoe']);
         $response->assertRedirect('/me');
@@ -83,8 +84,9 @@ class GuestAndDisplayTest extends TestCase
         $game->addPlayer('Ann');
         $game->addPlayer('Zoe', 'zoe-token');
         $game->drawNumbers();
+        $this->assertFalse($game->show_numbers);
+        $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertDontSee('number');
         $game->start();
-        $game->showNumbers(false);
 
         $this->getJson('/api/state')->assertJsonPath('current.number', null)->assertJsonPath('show_numbers', false);
         $zoe = Player::where('name', 'Zoe')->first();

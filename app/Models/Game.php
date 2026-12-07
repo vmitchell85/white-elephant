@@ -52,7 +52,7 @@ class Game extends Model
 
     public static function current(): self
     {
-        return static::query()->first() ?? static::create(['name' => 'White Elephant', 'status' => self::SETUP]);
+        return static::query()->first() ?? static::create(['name' => 'White Elephant', 'status' => self::SETUP, 'show_numbers' => false]);
     }
 
     /**

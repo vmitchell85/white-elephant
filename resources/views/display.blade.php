@@ -31,6 +31,15 @@
     .qr-small { display: flex; align-items: center; gap: .8em; padding: .8em; }
     .qr-small img { width: 34%; background: #fff; padding: .3em; border-radius: .3em; }
     .qr-small div { opacity: .7; font-size: .85em; word-break: break-all; }
+    .tv.lobby { grid-template-columns: minmax(0, 1fr); }
+    .lobby-wrap { height: 100%; display: flex; align-items: center; justify-content: center; gap: 6vw; }
+    .lobby-qr { height: 78vh; aspect-ratio: 1; background: #fff; padding: 1.5vh; border-radius: 1.5vh; box-sizing: border-box; }
+    .lobby-info { text-align: center; }
+    .lobby-info .title { font-size: 4.5em; font-weight: 800; line-height: 1.05; }
+    .lobby-info .scan { font-size: 2.2em; opacity: .85; margin-top: .4em; }
+    .lobby-info .url { font-size: 1.6em; opacity: .6; word-break: break-all; }
+    .lobby-info .count { font-size: 14em; font-weight: 800; line-height: 1; margin-top: .15em; color: #fde68a; }
+    .lobby-info .joined { font-size: 2.4em; font-weight: 700; }
     .qr { width: 75%; margin: .8em auto; background: #fff; padding: .5em; border-radius: .4em; display: block; }
 </style>
 
@@ -78,6 +87,22 @@
         tv.classList.toggle('cloud-only', !!s.word_cloud);
         if (s.word_cloud) {
             tv.innerHTML = `<div class="cloud-full">${cloud(s)}</div>`;
+            return;
+        }
+
+        // Before the game starts: a large QR code and how many people have joined.
+        tv.classList.toggle('lobby', s.status === 'setup');
+        if (s.status === 'setup') {
+            tv.innerHTML = `<div class="lobby-wrap">
+                <img class="lobby-qr" src="${esc(s.qr_url)}" alt="Join QR code">
+                <div class="lobby-info">
+                    <div class="title">${esc(s.name)}</div>
+                    <div class="scan">Scan to join</div>
+                    <div class="url">${esc(s.join_url.replace(/^https?:\/\//, ''))}</div>
+                    <div class="count">${s.player_count}</div>
+                    <div class="joined">${s.player_count === 1 ? 'person has' : 'people have'} joined</div>
+                </div>
+            </div>`;
             return;
         }
 

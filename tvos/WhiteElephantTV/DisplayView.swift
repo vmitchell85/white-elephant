@@ -36,6 +36,8 @@ struct DisplayView: View {
                         WordCloudView(gifts: state.gifts.filter { !$0.locked }, size: area.size)
                     }
                     .padding(Self.edge)
+                } else if state.status == "setup" {
+                    lobby(state).padding(Self.edge)
                 } else {
                     GeometryReader { screen in
                         HStack(alignment: .top, spacing: Self.edge) {
@@ -57,6 +59,32 @@ struct DisplayView: View {
         .focusable()
         .onPlayPauseCommand(perform: onSettings)
         .animation(.easeInOut(duration: 0.3), value: store.state)
+    }
+
+    // MARK: Lobby
+
+    /// Before the game starts: a large QR code and how many people have joined.
+    private func lobby(_ state: GameState) -> some View {
+        GeometryReader { area in
+            HStack(spacing: 80) {
+                QRCodeView(text: state.joinUrl)
+                    .padding(24)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 24))
+                    .frame(width: area.size.height * 0.85, height: area.size.height * 0.85)
+                VStack(spacing: 12) {
+                    Text(state.name).font(.system(size: 80, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.5).multilineTextAlignment(.center)
+                    Text("Scan to join").font(.system(size: 44)).opacity(0.85)
+                    Text(joinText(state)).font(.system(size: 30)).opacity(0.6).lineLimit(1).minimumScaleFactor(0.5)
+                    Text("\(state.playerCount)").font(.system(size: 220, weight: .heavy)).foregroundStyle(Self.yellow).contentTransition(.numericText())
+                    Text(state.playerCount == 1 ? "person has joined" : "people have joined").font(.system(size: 44, weight: .bold))
+                    if !store.isLive {
+                        Text("Reconnecting…").font(.system(size: 22)).foregroundStyle(Self.yellow)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .frame(width: area.size.width, height: area.size.height)
+        }
     }
 
     // MARK: Main column
