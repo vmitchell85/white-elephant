@@ -77,6 +77,7 @@ struct DisplayView: View {
                     Text(joinText(state)).font(.system(size: 30)).opacity(0.6).lineLimit(1).minimumScaleFactor(0.5)
                     Text("\(state.playerCount)").font(.system(size: 220, weight: .heavy)).foregroundStyle(Self.yellow).contentTransition(.numericText())
                     Text(state.playerCount == 1 ? "person has joined" : "people have joined").font(.system(size: 44, weight: .bold))
+                    voteBar(state.numberVote).padding(.top, 24)
                     if !store.isLive {
                         Text("Reconnecting…").font(.system(size: 22)).foregroundStyle(Self.yellow)
                     }
@@ -84,6 +85,36 @@ struct DisplayView: View {
                 .frame(maxWidth: .infinity)
             }
             .frame(width: area.size.width, height: area.size.height)
+        }
+    }
+
+    /// "Should we show everyone's numbers during the game?" results as a split bar.
+    @ViewBuilder
+    private func voteBar(_ vote: GameState.NumberVote) -> some View {
+        let total = vote.yes + vote.no
+        VStack(spacing: 10) {
+            Text(total == 0 ? "Show everyone's numbers? Vote when you join!" : "Show everyone's numbers during the game?")
+                .font(.system(size: 30)).opacity(0.8)
+            if total > 0 {
+                let yesPercent = Int((Double(vote.yes) / Double(total) * 100).rounded())
+                GeometryReader { bar in
+                    HStack(spacing: 0) {
+                        if vote.yes > 0 {
+                            Text("🔢 Show \(vote.yes) (\(yesPercent)%)").lineLimit(1).minimumScaleFactor(0.4)
+                                .frame(width: bar.size.width * CGFloat(vote.yes) / CGFloat(total), height: bar.size.height)
+                                .background(Color(red: 0.133, green: 0.773, blue: 0.369))
+                        }
+                        if vote.no > 0 {
+                            Text("🤫 Secret \(vote.no) (\(100 - yesPercent)%)").lineLimit(1).minimumScaleFactor(0.4)
+                                .frame(width: bar.size.width * CGFloat(vote.no) / CGFloat(total), height: bar.size.height)
+                                .background(Self.red)
+                        }
+                    }
+                    .font(.system(size: 26, weight: .heavy))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .frame(width: 600, height: 56)
+            }
         }
     }
 

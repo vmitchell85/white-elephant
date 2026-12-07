@@ -103,6 +103,19 @@ class Game extends Model
         return $this->players()->whereNotNull('number')->orderBy('number')->first();
     }
 
+    /**
+     * How guests answered "Should we show everyone's numbers during the game?" on the join page.
+     *
+     * @return array{yes: int, no: int}
+     */
+    public function numberVote(): array
+    {
+        return [
+            'yes' => $this->players()->where('wants_number', true)->count(),
+            'no' => $this->players()->where('wants_number', false)->count(),
+        ];
+    }
+
     public function wrappedCount(): int
     {
         return max(0, $this->players()->count() - $this->gifts()->count());
@@ -136,14 +149,14 @@ class Game extends Model
     /**
      * Add a player. Once numbers are drawn, newcomers take the next number.
      */
-    public function addPlayer(string $name, ?string $guestToken = null): Player
+    public function addPlayer(string $name, ?string $guestToken = null, ?bool $wantsNumber = null): Player
     {
         $this->ensure($this->acceptsPlayers(), 'The game is no longer taking new players.');
 
-        return $this->record('join', "{$name} joined", function () use ($name, $guestToken) {
+        return $this->record('join', "{$name} joined", function () use ($name, $guestToken, $wantsNumber) {
             $number = $this->numbersDrawn() ? $this->players()->max('number') + 1 : null;
 
-            return $this->players()->create(['name' => $name, 'number' => $number, 'guest_token' => $guestToken]);
+            return $this->players()->create(['name' => $name, 'number' => $number, 'guest_token' => $guestToken, 'wants_number' => $wantsNumber]);
         });
     }
 
@@ -403,7 +416,7 @@ class Game extends Model
 
         return [
             'game' => $this->only(['name', 'status', 'blocked_gift_id', 'steal_chain']),
-            'players' => $this->players()->get()->map->only(['id', 'name', 'number', 'guest_token'])->all(),
+            'players' => $this->players()->get()->map->only(['id', 'name', 'number', 'guest_token', 'wants_number'])->all(),
             'gifts' => $this->gifts()->get()->map->only(['id', 'name', 'holder_id', 'opened_by_id', 'steal_count'])->all(),
         ];
     }
@@ -422,7 +435,7 @@ class Game extends Model
         $stamp = fn (array $row): array => [...$row, 'game_id' => $this->id, 'created_at' => $now, 'updated_at' => $now];
 
         if ($snapshot['players'] !== []) {
-            Player::upsert(array_map($stamp, $snapshot['players']), ['id'], ['name', 'number', 'guest_token', 'updated_at']);
+            Player::upsert(array_map($stamp, $snapshot['players']), ['id'], ['name', 'number', 'guest_token', 'wants_number', 'updated_at']);
         }
 
         if ($snapshot['gifts'] !== []) {
@@ -489,6 +502,7 @@ class Game extends Model
             'show_numbers' => $this->show_numbers,
             'max_steals' => self::MAX_STEALS,
             'player_count' => $this->players()->count(),
+            'number_vote' => $this->numberVote(),
             'join_url' => route('join'),
             'qr_url' => route('qr'),
             'reverb' => config('broadcasting.connections.reverb.client'),

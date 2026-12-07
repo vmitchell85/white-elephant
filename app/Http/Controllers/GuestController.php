@@ -31,10 +31,13 @@ class GuestController extends Controller
             return redirect()->route('me');
         }
 
-        $name = $request->validate(['name' => ['required', 'string', 'max:40']])['name'];
+        $input = $request->validate([
+            'name' => ['required', 'string', 'max:40'],
+            'wants_number' => ['nullable', 'boolean'],
+        ]);
         $token = Str::random(40);
 
-        Game::current()->addPlayer($name, $token);
+        Game::current()->addPlayer($input['name'], $token, isset($input['wants_number']) ? (bool) $input['wants_number'] : null);
 
         return redirect()->route('me')->withCookie(Cookie::forever('guest_token', $token));
     }

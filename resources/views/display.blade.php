@@ -20,7 +20,6 @@
     .side { display: flex; flex-direction: column; gap: 1.2em; }
     .card { background: #0006; border-radius: .8em; padding: 1.2em; }
     .row { display: flex; justify-content: space-between; gap: 1em; padding: .4em 0; border-bottom: 1px solid #fff2; }
-    #snow { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 0; }
     .tv { position: relative; z-index: 1; }
     .cloud { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: center; gap: .1em .6em; height: 100%; overflow: hidden; line-height: 1.1; text-align: center; }
     .cloud span { font-weight: 800; white-space: nowrap; }
@@ -35,15 +34,20 @@
     .lobby-wrap { height: 100%; display: flex; align-items: center; justify-content: center; gap: 6vw; }
     .lobby-qr { height: 78vh; aspect-ratio: 1; background: #fff; padding: 1.5vh; border-radius: 1.5vh; box-sizing: border-box; }
     .lobby-info { text-align: center; }
-    .lobby-info .title { font-size: 4.5em; font-weight: 800; line-height: 1.05; }
+    .lobby-info .title { font-size: 3.8em; font-weight: 800; line-height: 1.05; }
     .lobby-info .scan { font-size: 2.2em; opacity: .85; margin-top: .4em; }
     .lobby-info .url { font-size: 1.6em; opacity: .6; word-break: break-all; }
-    .lobby-info .count { font-size: 14em; font-weight: 800; line-height: 1; margin-top: .15em; color: #fde68a; }
+    .lobby-info .count { font-size: 10em; font-weight: 800; line-height: 1; margin-top: .15em; color: #fde68a; }
     .lobby-info .joined { font-size: 2.4em; font-weight: 700; }
+    .vote { margin-top: 1.4em; font-size: 1.6em; }
+    .vote .q { opacity: .8; margin-bottom: .4em; }
+    .vote .bar { display: flex; height: 1.6em; border-radius: .4em; overflow: hidden; background: #ffffff22; min-width: 16em; }
+    .vote .bar div { display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8em; white-space: nowrap; }
+    .vote .yes { background: #22c55e; } .vote .no { background: #b91c1c; }
     .qr { width: 75%; margin: .8em auto; background: #fff; padding: .5em; border-radius: .4em; display: block; }
 </style>
 
-<canvas id="snow"></canvas>
+@include('partials.snow')
 <div class="tv" id="tv"></div>
 
 <script>window.initialState = @json($state);</script>
@@ -54,6 +58,17 @@
     const tv = document.getElementById('tv');
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const label = (p) => p ? `${p.number ? `#${p.number} ` : ''}${esc(p.name)}` : '';
+
+    /** "Should we show everyone's numbers during the game?" results as a split bar. */
+    function voteBar(v) {
+        const total = v.yes + v.no;
+        if (!total) return '<div class="vote"><div class="q">Show everyone\'s numbers? Vote when you join!</div></div>';
+        const yes = Math.round((v.yes / total) * 100);
+        return `<div class="vote"><div class="q">Show everyone's numbers during the game?</div><div class="bar">
+            ${v.yes ? `<div class="yes" style="flex:${v.yes}">🔢 Show ${v.yes} (${yes}%)</div>` : ''}
+            ${v.no ? `<div class="no" style="flex:${v.no}">🤫 Secret ${v.no} (${100 - yes}%)</div>` : ''}
+        </div></div>`;
+    }
 
     let render = function (s) {
         // The grid shows only gifts still in play; locked ones get their own list in the sidebar.
@@ -101,6 +116,7 @@
                     <div class="url">${esc(s.join_url.replace(/^https?:\/\//, ''))}</div>
                     <div class="count">${s.player_count}</div>
                     <div class="joined">${s.player_count === 1 ? 'person has' : 'people have'} joined</div>
+                    ${voteBar(s.number_vote)}
                 </div>
             </div>`;
             return;
@@ -166,28 +182,6 @@
     const originalRender = render;
     render = (s) => { originalRender(s); fitCloud(); fitTitles(); };
     addEventListener('resize', () => { fitCloud(); fitTitles(); });
-
-    /** Falling snow behind everything. */
-    const snow = document.getElementById('snow');
-    const ctx = snow.getContext('2d');
-    const flakes = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 3, speed: 0.02 + Math.random() * 0.05, drift: Math.random() * Math.PI * 2 }));
-    let last = performance.now();
-    function tick(now) {
-        const dt = Math.min((now - last) / 1000, 0.1);
-        last = now;
-        const w = (snow.width = innerWidth * devicePixelRatio), h = (snow.height = innerHeight * devicePixelRatio);
-        ctx.fillStyle = 'rgba(255,255,255,.8)';
-        for (const f of flakes) {
-            f.y += f.speed * dt * (0.5 + f.r / 4);
-            f.drift += dt;
-            if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
-            ctx.beginPath();
-            ctx.arc((f.x + Math.sin(f.drift) * 0.01) * w, f.y * h, f.r * devicePixelRatio, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        requestAnimationFrame(tick);
-    }
-    requestAnimationFrame(tick);
 
     render(window.initialState);
     window.onGameUpdated(async () => render(await (await fetch(@json(route('state')), { headers: { Accept: 'application/json' } })).json()));

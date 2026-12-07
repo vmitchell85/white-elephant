@@ -3,7 +3,8 @@
 @section('title', "You're in: {$player->name}")
 
 @section('content')
-<main class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6 text-center">
+@include('partials.snow')
+<main class="relative z-10 mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6 text-center">
     <p class="text-stone-400">{{ $game->name }}</p>
     <h1 class="text-3xl font-extrabold">Hi {{ $player->name }}!</h1>
 
@@ -19,7 +20,7 @@
         @endif
     </div>
 
-    <div class="rounded-2xl bg-black/30 p-6 text-xl" data-testid="turns">
+    <div class="rounded-2xl bg-[#0b1a13] p-6 text-xl" data-testid="turns">
         @if ($player->gift)
             You have the <b>{{ $player->gift->name }}</b>.
             @if ($player->gift->isLocked()) It's locked, so it's yours to keep! @endif

@@ -99,4 +99,26 @@ class GuestAndDisplayTest extends TestCase
         $this->getJson('/api/state')->assertJsonPath('current.number', 1);
         $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertSee("#{$zoe->number}");
     }
+
+    public function test_guests_vote_on_knowing_their_number_and_everyone_sees_the_results(): void
+    {
+        config(['app.host_password' => 'elves']);
+        Game::current()->addPlayer('Host-added Hal');
+
+        $this->post('/join', ['name' => 'Ann', 'wants_number' => '1'])->assertRedirect('/me');
+        $this->post('/join', ['name' => 'Bob', 'wants_number' => '0']);
+        $this->post('/join', ['name' => 'Cat', 'wants_number' => '0']);
+        $this->post('/join', ['name' => 'Dan']);
+
+        $this->assertTrue(Player::where('name', 'Ann')->value('wants_number'));
+        $this->assertNull(Player::where('name', 'Dan')->value('wants_number'));
+
+        $this->getJson('/api/state')->assertJsonPath('number_vote', ['yes' => 1, 'no' => 2]);
+        $this->withSession(['is_host' => true])->get('/host')->assertSee('Show 1')->assertSee('Secret 2');
+
+        // Undo removes Dan's and then Cat's join, and Cat's vote with it.
+        Game::current()->undo();
+        Game::current()->undo();
+        $this->getJson('/api/state')->assertJsonPath('number_vote', ['yes' => 1, 'no' => 1]);
+    }
 }
