@@ -38,6 +38,45 @@
             {{ trans_choice(':count turn|:count turns', $turnsBefore) }} until yours.
         @endif
     </div>
+
+    @if ($gifts->isNotEmpty() || $game->status !== \App\Models\Game::SETUP)
+        <section class="rounded-2xl bg-[#0b1a13] p-5 text-left" data-testid="gifts">
+            <h2 class="mb-3 flex items-baseline justify-between text-lg font-bold">
+                Gifts
+                <span class="text-sm font-normal text-stone-400">{{ $game->wrappedCount() }} still wrapped</span>
+            </h2>
+            <ul class="divide-y divide-white/10">
+                @forelse ($gifts->sortBy(fn ($gift) => $gift->isLocked()) as $gift)
+                    <li class="flex items-center gap-3 py-2 {{ $gift->isLocked() ? 'opacity-60' : '' }}">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-semibold">{{ $gift->name }}</div>
+                            <div class="text-sm text-stone-400">
+                                {{ $gift->holder_id === $player->id ? 'You' : $gift->holder?->name }}
+                            </div>
+                        </div>
+                        @if ($gift->isLocked())
+                            <span class="rounded bg-yellow-400 px-2 py-0.5 text-xs font-bold text-black">LOCKED</span>
+                        @else
+                            <span class="tracking-widest text-yellow-300" title="{{ $gift->steal_count }} of {{ \App\Models\Game::MAX_STEALS }} steals">{{ str_repeat('●', $gift->steal_count) }}{{ str_repeat('○', \App\Models\Game::MAX_STEALS - $gift->steal_count) }}</span>
+                        @endif
+                    </li>
+                @empty
+                    <li class="py-2 text-stone-400">No gifts opened yet.</li>
+                @endforelse
+            </ul>
+        </section>
+
+        <section class="rounded-2xl bg-[#0b1a13] p-5 text-left" data-testid="history">
+            <h2 class="mb-3 text-lg font-bold">History</h2>
+            <ol class="space-y-1.5 text-sm">
+                @forelse ($history as $line)
+                    <li class="{{ $loop->first ? 'font-semibold text-yellow-200' : 'text-stone-300' }}">{{ $line }}</li>
+                @empty
+                    <li class="text-stone-400">Nothing has happened yet.</li>
+                @endforelse
+            </ol>
+        </section>
+    @endif
 </main>
 @endsection
 

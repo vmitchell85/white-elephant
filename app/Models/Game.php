@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -114,6 +115,18 @@ class Game extends Model
             'yes' => $this->players()->where('wants_number', true)->count(),
             'no' => $this->players()->where('wants_number', false)->count(),
         ];
+    }
+
+    /**
+     * Opens, steals, and swaps that still stand, newest first, for guests to read.
+     * Player numbers are left out while the host keeps them hidden.
+     *
+     * @return SupportCollection<int, string>
+     */
+    public function history(): SupportCollection
+    {
+        return $this->actions()->whereIn('type', ['open', 'steal', 'swap'])->whereNull('undone_at')->latest('id')->pluck('description')
+            ->map(fn (string $line): string => $this->show_numbers ? $line : preg_replace('/#\d+ /', '', $line));
     }
 
     public function wrappedCount(): int

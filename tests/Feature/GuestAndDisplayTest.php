@@ -100,6 +100,32 @@ class GuestAndDisplayTest extends TestCase
         $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertSee("#{$zoe->number}");
     }
 
+    public function test_guests_see_gift_statuses_and_the_history_of_plays(): void
+    {
+        $game = Game::current();
+        $game->addPlayer('Ann');
+        $game->addPlayer('Bob');
+        $game->addPlayer('Zoe', 'zoe-token');
+        $game->drawNumbers();
+        Player::all()->each(fn (Player $p) => $p->update(['number' => ['Ann' => 1, 'Bob' => 2, 'Zoe' => 3][$p->name]]));
+        $game->start();
+        $game->open('Mug');
+        $game->open('Socks');
+        $game->steal($game->gifts()->where('name', 'Mug')->first());
+        $game->open('Candle');
+        $game->undo();
+
+        $this->withCookie('guest_token', 'zoe-token')->get('/me')
+            ->assertOk()
+            ->assertSeeInOrder(['Mug', 'You', '●○○', 'Socks', 'Bob', '○○○'])
+            ->assertSeeInOrder(['Zoe stole Mug from Ann', 'Bob opened Socks', 'Ann opened Mug'])
+            ->assertDontSee('Candle')
+            ->assertDontSee('#3');
+
+        $game->showNumbers(true);
+        $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertSee('#3 Zoe stole Mug from #1 Ann');
+    }
+
     public function test_guests_vote_on_knowing_their_number_and_everyone_sees_the_results(): void
     {
         config(['app.host_password' => 'elves']);

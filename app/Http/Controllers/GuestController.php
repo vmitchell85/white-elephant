@@ -57,6 +57,8 @@ class GuestController extends Controller
             'game' => $game,
             'player' => $player,
             'turnsBefore' => $game->waitingPlayers()->search(fn (Player $waiting) => $waiting->id === $player->id),
+            'gifts' => $game->gifts()->with('holder')->orderBy('id')->get(),
+            'history' => $game->history(),
         ]);
     }
 
