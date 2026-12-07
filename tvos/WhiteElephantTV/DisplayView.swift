@@ -100,12 +100,12 @@ struct DisplayView: View {
                 GeometryReader { bar in
                     HStack(spacing: 0) {
                         if vote.yes > 0 {
-                            Text("🔢 Show \(vote.yes) (\(yesPercent)%)").lineLimit(1).minimumScaleFactor(0.4)
+                            Text("Show \(vote.yes) (\(yesPercent)%)").lineLimit(1).minimumScaleFactor(0.4)
                                 .frame(width: bar.size.width * CGFloat(vote.yes) / CGFloat(total), height: bar.size.height)
                                 .background(Color(red: 0.133, green: 0.773, blue: 0.369))
                         }
                         if vote.no > 0 {
-                            Text("🤫 Secret \(vote.no) (\(100 - yesPercent)%)").lineLimit(1).minimumScaleFactor(0.4)
+                            Text("Secret \(vote.no) (\(100 - yesPercent)%)").lineLimit(1).minimumScaleFactor(0.4)
                                 .frame(width: bar.size.width * CGFloat(vote.no) / CGFloat(total), height: bar.size.height)
                                 .background(Self.red)
                         }

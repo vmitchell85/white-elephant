@@ -65,8 +65,8 @@
         if (!total) return '<div class="vote"><div class="q">Show everyone\'s numbers? Vote when you join!</div></div>';
         const yes = Math.round((v.yes / total) * 100);
         return `<div class="vote"><div class="q">Show everyone's numbers during the game?</div><div class="bar">
-            ${v.yes ? `<div class="yes" style="flex:${v.yes}">🔢 Show ${v.yes} (${yes}%)</div>` : ''}
-            ${v.no ? `<div class="no" style="flex:${v.no}">🤫 Secret ${v.no} (${100 - yes}%)</div>` : ''}
+            ${v.yes ? `<div class="yes" style="flex:${v.yes}">Show ${v.yes} (${yes}%)</div>` : ''}
+            ${v.no ? `<div class="no" style="flex:${v.no}">Secret ${v.no} (${100 - yes}%)</div>` : ''}
         </div></div>`;
     }
 

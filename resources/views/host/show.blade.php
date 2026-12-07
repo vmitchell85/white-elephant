@@ -20,11 +20,11 @@
         <span class="rounded-full bg-white/10 px-3 py-1 text-sm uppercase tracking-wide" data-testid="status">{{ str_replace('_', ' ', $game->status) }}</span>
         <a href="{{ route('display') }}" target="_blank" class="{{ $ghost }}">TV display ↗</a>
         @php($vote = $game->numberVote())
-        <span class="rounded-full bg-white/10 px-3 py-1 text-sm" title="Guests' answers to: Should we show everyone's numbers during the game?" data-testid="number-vote">Show numbers? 🔢 Show {{ $vote['yes'] }} · 🤫 Secret {{ $vote['no'] }}</span>
+        <span class="rounded-full bg-white/10 px-3 py-1 text-sm" title="Guests' answers to: Should we show everyone's numbers during the game?" data-testid="number-vote">Show numbers? Show {{ $vote['yes'] }} · Secret {{ $vote['no'] }}</span>
         <form method="POST" action="{{ route('host.numbers') }}">
             @csrf
             <input type="hidden" name="show" value="{{ $game->show_numbers ? 0 : 1 }}">
-            <button class="{{ $ghost }} {{ $game->show_numbers ? '' : 'border-yellow-400 bg-yellow-400/20 text-yellow-200' }}" aria-pressed="{{ $game->show_numbers ? 'false' : 'true' }}">🔢 Numbers on TV & phones: {{ $game->show_numbers ? 'Shown' : 'Hidden' }}</button>
+            <button class="{{ $ghost }} {{ $game->show_numbers ? '' : 'border-yellow-400 bg-yellow-400/20 text-yellow-200' }}" aria-pressed="{{ $game->show_numbers ? 'false' : 'true' }}">Numbers on TV & phones: {{ $game->show_numbers ? 'Shown' : 'Hidden' }}</button>
         </form>
         <form method="POST" action="{{ route('host.word-cloud') }}">
             @csrf
