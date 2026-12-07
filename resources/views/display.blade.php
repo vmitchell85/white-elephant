@@ -12,21 +12,17 @@
     .grid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: .8em; font-size: var(--scale, 1em); }
     .g .t { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .g { background: #1d3b2c; border-radius: .6em; padding: .8em 1em; min-height: 5.5em; position: relative; }
-    .g.w { background: repeating-linear-gradient(45deg, #7f1d1d, #7f1d1d 8px, #991b1b 8px, #991b1b 16px); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.3em; }
-    .g.fr { outline: 3px solid #60a5fa; }
     .g .t { font-weight: 700; }
-    .g.fr .t { padding-right: 4.5em; }
     .g .h { opacity: .75; font-size: .9em; }
     .dots { margin-top: .3em; letter-spacing: .15em; }
-    .f { position: absolute; top: .6em; right: .6em; font-size: .8em; background: #60a5fa; color: #000; padding: .1em .5em; border-radius: .3em; font-weight: 700; }
+    .empty { grid-column: 1 / -1; padding: 2em; text-align: center; font-size: 2em; opacity: .5; }
     .side { display: flex; flex-direction: column; gap: 1.2em; }
     .card { background: #0006; border-radius: .8em; padding: 1.2em; }
-    .row { display: flex; justify-content: space-between; padding: .4em 0; border-bottom: 1px solid #fff2; }
+    .row { display: flex; justify-content: space-between; gap: 1em; padding: .4em 0; border-bottom: 1px solid #fff2; }
     #snow { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 0; }
     .tv { position: relative; z-index: 1; }
     .cloud { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: center; gap: .1em .6em; height: 100%; overflow: hidden; line-height: 1.1; text-align: center; }
     .cloud span { font-weight: 800; white-space: nowrap; }
-    .cloud span.locked { opacity: .35; }
     .main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
     .main .fill { flex: 1; min-height: 0; }
     .tv.cloud-only { grid-template-columns: minmax(0, 1fr); }
@@ -50,7 +46,10 @@
     const label = (p) => p ? `${p.number ? `#${p.number} ` : ''}${esc(p.name)}` : '';
 
     let render = function (s) {
-        const total = s.gifts.length + s.wrapped_count;
+        // The grid shows only gifts still in play; locked ones get their own list in the sidebar.
+        const active = s.gifts.filter((g) => !g.locked);
+        const locked = s.gifts.filter((g) => g.locked);
+        const total = active.length;
         const cols = total > 24 ? 7 : total > 18 ? 6 : total > 12 ? 5 : 4;
         const scale = { 4: 1, 5: .9, 6: .8, 7: .72 }[cols];
         const dots = (n) => '●'.repeat(Math.min(n, s.max_steals)) + '○'.repeat(Math.max(0, s.max_steals - n));
@@ -58,13 +57,16 @@
             ? `<div class="l">${s.status === 'final_swap' ? 'FINAL SWAP' : 'NOW UP'}</div><div class="n">${label(s.current)}</div>`
             : `<div class="n">${esc(s.name)}</div>`;
 
-        const gifts = s.gifts.map((g) => `
-            <div class="g${g.locked ? ' fr' : ''}">
-                ${g.locked ? '<span class="f">LOCKED</span>' : ''}
+        const gifts = active.length ? active.map((g) => `
+            <div class="g">
                 <div class="t">${esc(g.name)}</div>
                 <div class="h">${esc(g.holder?.name)}</div>
                 <div class="dots">${dots(g.steals)}</div>
-            </div>`).join('') + '<div class="g w">🎁 Wrapped</div>'.repeat(s.wrapped_count);
+            </div>`).join('') : `<div class="empty">${s.status === 'setup' ? 'Gifts show here once they are opened' : 'No gifts in play yet'}</div>`;
+
+        const lockedCard = locked.length
+            ? `<div class="card"><b>🔒 Locked</b>${locked.map((g) => `<div class="row"><span>${esc(g.name)}</span><span style="opacity:.7">${esc(g.holder?.name)}</span></div>`).join('')}</div>`
+            : '';
 
         const next = s.up_next.length
             ? s.up_next.map((p) => `<div class="row"><span>${p.number ? `#${p.number}` : ''}</span><span>${esc(p.name)}</span></div>`).join('')
@@ -92,18 +94,19 @@
             <div class="side">
                 <div class="card"><b>Up next</b>${next}</div>
                 ${qr}
+                ${lockedCard}
             </div>`;
     }
 
     const palette = ['#fde68a', '#fca5a5', '#86efac', '#93c5fd', '#f9a8d4', '#ffffff', '#fdba74'];
 
-    /** Gifts that have been stolen more are bigger; locked ones are dimmed. */
+    /** Unlocked gifts only; the more a gift has been stolen, the bigger it is. */
     function cloud(s) {
-        if (!s.gifts.length) {
+        if (!s.gifts.some((g) => !g.locked)) {
             return '<div class="cloud"><span style="font-size:3em;opacity:.6">No gifts opened yet</span></div>';
         }
-        const words = [...s.gifts].sort((a, b) => ((a.id * 7919) % 13) - ((b.id * 7919) % 13));
-        return `<div class="cloud" data-cloud>${words.map((g) => `<span class="${g.locked ? 'locked' : ''}" data-weight="${1 + g.steals * 0.45}" style="color:${palette[g.id % palette.length]}">${esc(g.name)}</span>`).join('')}</div>`;
+        const words = s.gifts.filter((g) => !g.locked).sort((a, b) => ((a.id * 7919) % 13) - ((b.id * 7919) % 13));
+        return `<div class="cloud" data-cloud>${words.map((g) => `<span data-weight="${1 + g.steals * 0.45}" style="color:${palette[g.id % palette.length]}">${esc(g.name)}</span>`).join('')}</div>`;
     }
 
     /** Make the cloud's words as big as possible while still fitting. */

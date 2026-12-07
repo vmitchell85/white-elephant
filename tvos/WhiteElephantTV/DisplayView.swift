@@ -2,10 +2,11 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// The TV screen, matching the web /display page ("gift cards" layout): a
-/// "Now up" header, the steal-chain banner, a grid of every gift, and a
-/// sidebar with the next three players and the join QR code.
+/// "Now up" header, the steal-chain banner, a grid of the opened gifts still
+/// in play, and a sidebar with the next three players, the join QR code, and
+/// the locked gifts.
 ///
-/// When the host turns on the word cloud, it replaces the gift grid. Snow
+/// When the host turns on the word cloud, it fills the whole screen. Snow
 /// falls behind everything.
 ///
 /// It uses the whole screen, ignoring tvOS's safe-area margins, and sizes the
@@ -17,7 +18,6 @@ struct DisplayView: View {
     private static let red = Color(red: 0.725, green: 0.110, blue: 0.110)
     private static let yellow = Color(red: 0.980, green: 0.800, blue: 0.082)
     private static let cardGreen = Color(red: 0.114, green: 0.231, blue: 0.173)
-    private static let lockBlue = Color(red: 0.376, green: 0.647, blue: 0.980)
 
     /// Gap between the screen edge, the columns, and the cards.
     private static let edge: CGFloat = 28
@@ -33,7 +33,7 @@ struct DisplayView: View {
                 if state.wordCloud {
                     // Word cloud mode: the cloud fills the screen and everything else hides.
                     GeometryReader { area in
-                        WordCloudView(gifts: state.gifts, size: area.size)
+                        WordCloudView(gifts: state.gifts.filter { !$0.locked }, size: area.size)
                     }
                     .padding(Self.edge)
                 } else {
@@ -96,11 +96,6 @@ struct DisplayView: View {
 
     // MARK: Gift grid
 
-    private enum Tile: Hashable {
-        case gift(GameState.Gift)
-        case wrapped(Int)
-    }
-
     /// Picks the column count that gives the biggest tiles for the space,
     /// keeping tiles no taller than they are wide.
     private static func layout(count: Int, in size: CGSize) -> (columns: Int, width: CGFloat, height: CGFloat) {
@@ -119,21 +114,22 @@ struct DisplayView: View {
     }
 
     private func giftGrid(_ state: GameState, in size: CGSize) -> some View {
-        let tiles = state.gifts.map(Tile.gift) + (0..<state.wrappedCount).map(Tile.wrapped)
+        // Only gifts still in play: no wrapped placeholders, and locked gifts are listed in the sidebar.
+        let tiles = state.gifts.filter { !$0.locked }
         let layout = Self.layout(count: max(tiles.count, 1), in: size)
         let rows = stride(from: 0, to: tiles.count, by: layout.columns).map { Array(tiles[$0..<min($0 + layout.columns, tiles.count)]) }
 
         return VStack(alignment: .leading, spacing: Self.gap) {
+            if tiles.isEmpty {
+                Text(state.status == "setup" ? "Gifts show here once they are opened" : "No gifts in play yet")
+                    .font(.system(size: 48, weight: .bold)).opacity(0.5)
+                    .frame(width: size.width, height: size.height)
+            }
             ForEach(rows, id: \.self) { row in
                 HStack(spacing: Self.gap) {
-                    ForEach(row, id: \.self) { tile in
-                        Group {
-                            switch tile {
-                            case let .gift(gift): giftCard(gift, maxSteals: state.maxSteals, height: layout.height)
-                            case .wrapped: wrappedCard(height: layout.height)
-                            }
-                        }
-                        .frame(width: layout.width, height: layout.height)
+                    ForEach(row) { gift in
+                        giftCard(gift, maxSteals: state.maxSteals, height: layout.height)
+                            .frame(width: layout.width, height: layout.height)
                     }
                 }
             }
@@ -147,7 +143,6 @@ struct DisplayView: View {
                 .font(.system(size: text, weight: .bold))
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
-                .padding(.trailing, gift.locked ? text * 3.2 : 0)
             Text(gift.holder?.name ?? "")
                 .font(.system(size: text * 0.8))
                 .opacity(0.8)
@@ -161,31 +156,6 @@ struct DisplayView: View {
         .padding(text * 0.55)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Self.cardGreen, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(alignment: .topTrailing) {
-            if gift.locked {
-                Text("LOCKED")
-                    .font(.system(size: text * 0.6, weight: .heavy))
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, text * 0.3).padding(.vertical, text * 0.1)
-                    .background(Self.lockBlue, in: RoundedRectangle(cornerRadius: 6))
-                    .padding(text * 0.4)
-            }
-        }
-        .overlay {
-            if gift.locked {
-                RoundedRectangle(cornerRadius: 16).stroke(Self.lockBlue, lineWidth: 5)
-            }
-        }
-    }
-
-    private func wrappedCard(height: CGFloat) -> some View {
-        Text("🎁 Wrapped")
-            .font(.system(size: min(height * 0.2, 56), weight: .bold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(WrappingPaper().clipShape(RoundedRectangle(cornerRadius: 16)))
     }
 
     // MARK: Sidebar
@@ -217,6 +187,7 @@ struct DisplayView: View {
                 bigJoinCard(state)
             } else {
                 smallJoinCard(state)
+                lockedCard(state)
                 Spacer(minLength: 0)
             }
         }
@@ -246,6 +217,29 @@ struct DisplayView: View {
             .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
     }
 
+    /// Gifts that can't be stolen any more, listed apart from the gifts in play.
+    @ViewBuilder
+    private func lockedCard(_ state: GameState) -> some View {
+        let locked = state.gifts.filter(\.locked)
+        if !locked.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("🔒 Locked").font(.system(size: 34, weight: .bold)).padding(.bottom, 4)
+                ForEach(locked) { gift in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(gift.name).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(gift.holder?.name ?? "").font(.system(size: 22)).opacity(0.7).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+                    .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.13)).frame(height: 1) }
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+
     /// Once the game has started, a small QR code for late arrivals.
     private func smallJoinCard(_ state: GameState) -> some View {
         HStack(spacing: 16) {
@@ -264,27 +258,6 @@ struct DisplayView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
-    }
-}
-
-/// Diagonal red stripes, like the web display's wrapped tiles.
-private struct WrappingPaper: View {
-    var body: some View {
-        Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(red: 0.498, green: 0.114, blue: 0.114)))
-            let stripe: CGFloat = 18
-            var x: CGFloat = -size.height
-            while x < size.width {
-                var path = Path()
-                path.move(to: CGPoint(x: x, y: size.height))
-                path.addLine(to: CGPoint(x: x + stripe, y: size.height))
-                path.addLine(to: CGPoint(x: x + stripe + size.height, y: 0))
-                path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                path.closeSubpath()
-                context.fill(path, with: .color(Color(red: 0.6, green: 0.106, blue: 0.106)))
-                x += stripe * 2
-            }
-        }
     }
 }
 
@@ -307,8 +280,8 @@ struct QRCodeView: View {
     }
 }
 
-/// The opened gifts as a word cloud, like the web display's: gifts stolen more
-/// are bigger, locked ones are dimmed, and the words are as big as fits.
+/// The unlocked gifts as a word cloud, like the web display's: gifts stolen
+/// more are bigger, and the words are as big as fits.
 private struct WordCloudView: View {
     let gifts: [GameState.Gift]
     let size: CGSize
@@ -319,7 +292,6 @@ private struct WordCloudView: View {
         Color(red: 0.976, green: 0.659, blue: 0.831), .white, Color(red: 0.992, green: 0.729, blue: 0.455),
     ]
     private static let hGap: CGFloat = 0.6 // in ems
-    private static let lineHeight: CGFloat = 1.2
 
     var body: some View {
         if gifts.isEmpty {
@@ -333,7 +305,6 @@ private struct WordCloudView: View {
                     Text(gift.name)
                         .font(.system(size: base * Self.weight(gift), weight: .heavy))
                         .foregroundStyle(Self.palette[gift.id % Self.palette.count])
-                        .opacity(gift.locked ? 0.35 : 1)
                         .lineLimit(1)
                         .fixedSize()
                 }
@@ -362,19 +333,20 @@ private struct WordCloudView: View {
         var lineWidth: CGFloat = 0
         var lineTallest: CGFloat = 0
         for gift in words {
-            let fontSize = base * weight(gift)
-            let width = (gift.name as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: fontSize, weight: .heavy)]).width
+            let font = UIFont.systemFont(ofSize: base * weight(gift), weight: .heavy)
+            let width = (gift.name as NSString).size(withAttributes: [.font: font]).width
             if width > size.width { return false }
             if lineWidth > 0, lineWidth + gap + width > size.width {
-                totalHeight += lineTallest * lineHeight
+                totalHeight += lineTallest
                 lineWidth = 0
                 lineTallest = 0
             }
             lineWidth += (lineWidth > 0 ? gap : 0) + width
-            lineTallest = max(lineTallest, fontSize)
+            lineTallest = max(lineTallest, font.lineHeight)
         }
-        totalHeight += lineTallest * lineHeight
-        return totalHeight <= size.height
+        totalHeight += lineTallest
+        // Leave a little room so rounding never pushes a line off screen.
+        return totalHeight <= size.height * 0.95
     }
 }
 
