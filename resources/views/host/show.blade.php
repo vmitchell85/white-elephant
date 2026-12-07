@@ -95,13 +95,12 @@
             {{-- Gifts --}}
             <section class="rounded-2xl bg-black/30 p-5">
                 <h2 class="mb-3 text-lg font-bold">Gifts <span class="font-normal text-stone-400">({{ $gifts->count() }} opened, {{ $wrapped }} wrapped)</span></h2>
-                @if ($gifts->isEmpty())
-                    <p class="text-stone-400">No gifts opened yet.</p>
+                @if ($gifts->reject->isLocked()->isEmpty())
+                    <p class="text-stone-400">{{ $gifts->isEmpty() ? 'No gifts opened yet.' : 'Every opened gift is locked.' }}</p>
                 @endif
                 <ul class="divide-y divide-white/10">
-                    @foreach ($gifts as $gift)
+                    @foreach ($gifts->reject->isLocked() as $gift)
                         <li class="flex flex-wrap items-center gap-3 py-2" data-testid="gift-{{ $gift->id }}">
-                            <span class="min-w-0 flex-1 truncate font-semibold">{{ $gift->name }}</span>
                             <button type="button" class="{{ $ghost }}" onclick="document.getElementById('gift-name-{{ $gift->id }}').showModal()" aria-label="Edit {{ $gift->name }}">Edit</button>
                             <dialog id="gift-name-{{ $gift->id }}" class="m-auto w-full max-w-sm rounded-2xl bg-stone-900 p-6 text-stone-100 backdrop:bg-black/70">
                                 <form method="POST" action="{{ route('host.gifts.rename', $gift) }}" class="space-y-4">
@@ -116,11 +115,10 @@
                                     </div>
                                 </form>
                             </dialog>
+                            <span class="min-w-0 flex-1 truncate font-semibold">{{ $gift->name }}</span>
                             <span class="w-32 truncate text-stone-300">{{ $gift->holder->label() }}</span>
                             <span class="tracking-widest" title="{{ $gift->steal_count }} of {{ Game::MAX_STEALS }} steals">{{ str_repeat('●', min($gift->steal_count, Game::MAX_STEALS)) }}{{ str_repeat('○', max(0, Game::MAX_STEALS - $gift->steal_count)) }}</span>
-                            @if ($gift->isLocked())
-                                <span class="rounded bg-blue-400 px-2 py-0.5 text-xs font-bold text-black">LOCKED</span>
-                            @elseif ($game->status === Game::PLAYING && $gift->id === $game->blocked_gift_id)
+                            @if ($game->status === Game::PLAYING && $gift->id === $game->blocked_gift_id)
                                 <span class="text-xs text-stone-400">no steal-back</span>
                             @elseif ($game->status === Game::PLAYING && $current)
                                 <form method="POST" action="{{ route('host.steal', $gift) }}">@csrf<button class="{{ $ghost }} border-yellow-400 text-yellow-300">Steal for {{ $current->name }}</button></form>
@@ -148,6 +146,7 @@
                 <ul class="divide-y divide-white/10">
                     @foreach ($players as $player)
                         <li class="flex flex-wrap items-center gap-2 py-2" data-testid="player-{{ $player->id }}">
+                            <button type="button" class="{{ $ghost }}" onclick="document.getElementById('rename-{{ $player->id }}').showModal()" aria-label="Edit {{ $player->name }}'s name">Edit</button>
                             @if ($game->status === Game::SETUP && $player->number)
                                 <form method="POST" action="{{ route('host.players.number', $player) }}" class="flex items-center gap-1">
                                     @csrf @method('PATCH')
@@ -159,7 +158,6 @@
                                 <span class="w-12 font-bold">{{ $player->number ? "#{$player->number}" : '—' }}</span>
                             @endif
                             <span class="min-w-0 flex-1 truncate">{{ $player->name }}</span>
-                            <button type="button" class="{{ $ghost }}" onclick="document.getElementById('rename-{{ $player->id }}').showModal()" aria-label="Edit {{ $player->name }}'s name">Edit</button>
                             <dialog id="rename-{{ $player->id }}" class="m-auto w-full max-w-sm rounded-2xl bg-stone-900 p-6 text-stone-100 backdrop:bg-black/70">
                                 <form method="POST" action="{{ route('host.players.rename', $player) }}" class="space-y-4">
                                     @csrf @method('PATCH')
@@ -184,6 +182,33 @@
         </div>
 
         <aside class="space-y-6">
+            @if ($gifts->contains->isLocked())
+                <section class="rounded-2xl bg-black/30 p-5" data-testid="locked-gifts">
+                    <h2 class="mb-2 font-bold">🔒 Locked <span class="font-normal text-stone-400">({{ $gifts->filter->isLocked()->count() }})</span></h2>
+                    <ul class="divide-y divide-white/10 text-sm">
+                        @foreach ($gifts->filter->isLocked() as $gift)
+                            <li class="flex items-center gap-2 py-2" data-testid="gift-{{ $gift->id }}">
+                                <button type="button" class="{{ $ghost }}" onclick="document.getElementById('gift-name-{{ $gift->id }}').showModal()" aria-label="Edit {{ $gift->name }}">Edit</button>
+                                <dialog id="gift-name-{{ $gift->id }}" class="m-auto w-full max-w-sm rounded-2xl bg-stone-900 p-6 text-stone-100 backdrop:bg-black/70">
+                                    <form method="POST" action="{{ route('host.gifts.rename', $gift) }}" class="space-y-4">
+                                        @csrf @method('PATCH')
+                                        <label class="block">
+                                            <span class="text-sm text-stone-300">Gift name</span>
+                                            <input name="name" value="{{ $gift->name }}" required maxlength="80" class="{{ $input }} mt-1 w-full" autofocus>
+                                        </label>
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" class="{{ $ghost }}" onclick="this.closest('dialog').close()">Cancel</button>
+                                            <button class="{{ $button }}">Save</button>
+                                        </div>
+                                    </form>
+                                </dialog>
+                                <span class="min-w-0 flex-1 truncate font-semibold">{{ $gift->name }}</span>
+                                <span class="truncate text-stone-300">{{ $gift->holder->label() }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
             <section class="rounded-2xl bg-black/30 p-5">
                 <h2 class="mb-2 font-bold">Action log</h2>
                 <ol class="space-y-1 text-sm">
