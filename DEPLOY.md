@@ -96,10 +96,12 @@ You do **not** need to expose port 8080, add a second domain, or add custom Trae
 1. In Coolify, open the app's **Logs**. After a deploy you should see `INFO  Starting server on 127.0.0.1:8080` from Reverb, and no repeated `exited: reverb` lines.
 2. From your own computer, open a websocket handshake through the whole chain (Coolify proxy → nginx → Reverb):
    ```sh
-   curl -s -i -m3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+   curl --http1.1 -s -i -m3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
      -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
      "https://we.krakero.dev/app/<REVERB_APP_KEY>?protocol=7" | head -1
    ```
+   Replace `<REVERB_APP_KEY>` with your key. Keep `--http1.1`: over HTTP/2 curl drops the upgrade headers, and Reverb answers a plain request with `500 Internal server error.` (which does at least prove the request reached Reverb).
+
    `HTTP/1.1 101 Switching Protocols` means Reverb is reachable. A Laravel 404 page means nginx isn't forwarding `/app`; a `502` means Reverb isn't running.
 3. Open `/display`, then in the browser console run `Echo.connector.pusher.connection.state`. It should be `"connected"`. Add a player in `/host`; the display should change within a second.
 
