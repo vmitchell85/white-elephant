@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		1C8D38C017917DDFF297B50D /* WhiteElephantTVApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6992019C62CCE8FB8B33B4CA /* WhiteElephantTVApp.swift */; };
 		20BBAE369EEF2DFC07457074 /* GameState.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA43D1B7481D7F745A97FF8F /* GameState.swift */; };
+		22539901590628113516DB4C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 59B50592BD18656896AD8D11 /* Assets.xcassets */; };
 		3BF3DB1B407F847D0CCFFC87 /* DisplayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C4AF330429C965128EBA576 /* DisplayView.swift */; };
 		57F8E98CB6DFACBD52B33892 /* GameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D504EC51A1C610D94AF73659 /* GameStore.swift */; };
 /* End PBXBuildFile section */
@@ -17,6 +18,7 @@
 		1472F6D8257A78E1A8326046 /* WhiteElephantTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = WhiteElephantTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1C4AF330429C965128EBA576 /* DisplayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayView.swift; sourceTree = "<group>"; };
 		3CD71AD0CDC38DBB10CADA20 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		59B50592BD18656896AD8D11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6992019C62CCE8FB8B33B4CA /* WhiteElephantTVApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhiteElephantTVApp.swift; sourceTree = "<group>"; };
 		D504EC51A1C610D94AF73659 /* GameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameStore.swift; sourceTree = "<group>"; };
 		DA43D1B7481D7F745A97FF8F /* GameState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameState.swift; sourceTree = "<group>"; };
@@ -26,6 +28,7 @@
 		2A6CB046E6AF609B61B6836D /* WhiteElephantTV */ = {
 			isa = PBXGroup;
 			children = (
+				59B50592BD18656896AD8D11 /* Assets.xcassets */,
 				1C4AF330429C965128EBA576 /* DisplayView.swift */,
 				DA43D1B7481D7F745A97FF8F /* GameState.swift */,
 				D504EC51A1C610D94AF73659 /* GameStore.swift */,
@@ -59,6 +62,7 @@
 			buildConfigurationList = BDB758067E39D63C17275750 /* Build configuration list for PBXNativeTarget "WhiteElephantTV" */;
 			buildPhases = (
 				335C48D9F02FFE1B14E27276 /* Sources */,
+				F0C917ECEE0CEAC0A98132F3 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -100,6 +104,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F0C917ECEE0CEAC0A98132F3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				22539901590628113516DB4C /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		335C48D9F02FFE1B14E27276 /* Sources */ = {
