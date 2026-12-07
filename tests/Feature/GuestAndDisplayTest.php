@@ -29,7 +29,8 @@ class GuestAndDisplayTest extends TestCase
         $this->withCookie('guest_token', $token)->get('/me')
             ->assertOk()
             ->assertSee('#3')
-            ->assertSee('2 turns until yours');
+            ->assertSee('2 turns until yours')
+            ->assertSeeInOrder(['Now up', '#1 Ann', 'Up next', '#2 Bob', '#3 You']);
 
         $game->open('Mug');
         $this->withCookie('guest_token', $token)->get('/me')->assertSee('1 turn until yours');
@@ -120,7 +121,9 @@ class GuestAndDisplayTest extends TestCase
             ->assertSeeInOrder(['Mug', 'You', '●○○', 'Socks', 'Bob', '○○○'])
             ->assertSeeInOrder(['Zoe stole Mug from Ann', 'Bob opened Socks', 'Ann opened Mug'])
             ->assertDontSee('Candle')
-            ->assertDontSee('#3');
+            ->assertDontSee('#3')
+            ->assertSeeInOrder(['Now up', 'Ann'])
+            ->assertDontSee('Up next');
 
         $game->showNumbers(true);
         $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertSee('#3 Zoe stole Mug from #1 Ann');

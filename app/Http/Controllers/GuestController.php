@@ -52,11 +52,15 @@ class GuestController extends Controller
 
         $game = Game::current();
         $player->load('gift');
+        $waiting = $game->waitingPlayers();
+        $current = $game->currentPlayer();
 
         return view('guest.me', [
             'game' => $game,
             'player' => $player,
-            'turnsBefore' => $game->waitingPlayers()->search(fn (Player $waiting) => $waiting->id === $player->id),
+            'turnsBefore' => $waiting->search(fn (Player $other) => $other->id === $player->id),
+            'current' => $current,
+            'upNext' => $game->status === Game::PLAYING ? $waiting->reject(fn (Player $other) => $other->id === $current?->id)->take(3) : collect(),
             'gifts' => $game->gifts()->with('holder')->orderBy('id')->get(),
             'history' => $game->history(),
         ]);

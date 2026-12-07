@@ -39,6 +39,22 @@
         @endif
     </div>
 
+    @if ($current)
+        @php($who = fn ($other) => ($game->show_numbers ? "#{$other->number} " : '').($other->id === $player->id ? 'You' : $other->name))
+        <section class="rounded-2xl bg-[#0b1a13] p-5 text-left" data-testid="queue">
+            <div class="text-sm uppercase tracking-wide text-stone-400">Now up</div>
+            <div class="text-2xl font-extrabold text-yellow-300">{{ $who($current) }}</div>
+            @if ($upNext->isNotEmpty())
+                <div class="mt-4 text-sm uppercase tracking-wide text-stone-400">Up next</div>
+                <ol class="mt-1 space-y-1">
+                    @foreach ($upNext as $next)
+                        <li class="{{ $next->id === $player->id ? 'font-bold text-yellow-200' : '' }}">{{ $who($next) }}</li>
+                    @endforeach
+                </ol>
+            @endif
+        </section>
+    @endif
+
     @if ($gifts->isNotEmpty() || $game->status !== \App\Models\Game::SETUP)
         <section class="rounded-2xl bg-[#0b1a13] p-5 text-left" data-testid="gifts">
             <h2 class="mb-3 flex items-baseline justify-between text-lg font-bold">
