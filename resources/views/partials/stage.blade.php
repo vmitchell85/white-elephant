@@ -1,6 +1,5 @@
 {{-- The game-show stage behind guest pages: a sunburst, a string of lights along the top, and falling snow. --}}
-<div aria-hidden="true" class="pointer-events-none fixed inset-0 bg-holly-500"
-     style="background-image: radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--color-gold-400) 30%, transparent), transparent 45%), repeating-conic-gradient(from 3deg at 50% 20%, var(--color-holly-400) 0 7.5deg, var(--color-holly-600) 7.5deg 15deg);"></div>
+<div aria-hidden="true" class="pointer-events-none fixed inset-0 bg-stage"></div>
 <svg aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-0 z-20 h-[70px] w-full">
     <defs>
         {{-- One tile holds three swags of wire, each with a bulb, so the colors repeat red, gold, white. --}}

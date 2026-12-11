@@ -6,8 +6,15 @@
     use App\Models\Game;
     $input = 'rounded-md border border-pine-600 bg-pine-950 px-3 py-1.5 text-cream placeholder:text-sage/60 focus:border-gold-400 focus:outline-none';
     $primary = 'rounded-md bg-cranberry-500 px-4 py-1.5 font-semibold text-white hover:bg-cranberry-400 disabled:opacity-40';
+    // Game-show accents: ink-outlined cards on the sunburst, the join code ticket, and chunky buttons for moving the game along.
+    $chunky = 'rounded-xl border-3 border-pine-950 px-4 py-1.5 font-display text-lg tracking-wide shadow-[0_4px_0_var(--color-pine-950)] active:translate-y-0.5 active:shadow-[0_2px_0_var(--color-pine-950)]';
+    $gold = 'bg-gold-400 text-pine-950 hover:bg-gold-300';
+    $red = 'bg-cranberry-500 text-snow hover:bg-cranberry-400';
+    $turnCard = 'rounded-2xl border-3 border-pine-950 p-4 shadow-pop-sm';
+    $turnLabel = 'text-xs font-black uppercase tracking-widest';
+    $turnName = 'font-display text-5xl leading-tight text-shadow-[3px_3px_0_var(--color-pine-950)] text-stroke-3';
+    $panel = 'rounded-2xl border-3 border-pine-950 bg-pine-900 shadow-pop-sm';
     $chip = 'rounded-md bg-pine-800 px-2.5 py-1 text-sm hover:bg-pine-700';
-    $on = 'bg-gold-400/20 text-gold-300 ring-1 ring-gold-400/50';
     $section = 'mb-1.5 mt-5 flex items-baseline justify-between text-xs font-semibold uppercase tracking-wide text-sage';
     $row = 'flex min-h-8 items-center gap-2 border-b border-pine-800 px-2 py-1 text-sm';
     $poll = $game->poll;
@@ -15,16 +22,16 @@
 @endphp
 
 @section('content')
-<div class="flex min-h-screen flex-col bg-pine-950 text-cream lg:h-screen">
+<div class="flex min-h-screen flex-col bg-stage bg-fixed text-cream lg:h-screen">
     {{-- Top bar: the event, how guests join, display toggles, and undo. --}}
-    <header class="flex flex-wrap items-center gap-2 border-b border-pine-800 bg-pine-900 px-4 py-2">
+    <header class="flex flex-wrap items-center gap-2 border-b-3 border-pine-950 bg-pine-900 px-4 py-2">
         <form method="POST" action="{{ route('host.rename') }}" class="flex min-w-0 items-center gap-1">
             @csrf
-            <input name="name" value="{{ $game->name }}" class="w-64 min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 font-display text-xl hover:border-pine-600 focus:border-gold-400 focus:outline-none" aria-label="Event name">
+            <input name="name" value="{{ $game->name }}" class="w-56 min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 font-display text-xl hover:border-pine-600 focus:border-gold-400 focus:outline-none" aria-label="Event name">
             <button class="rounded px-1.5 py-0.5 text-xs text-sage hover:bg-pine-700 hover:text-cream">Rename</button>
         </form>
         <span class="rounded bg-pine-700 px-2 py-0.5 text-xs uppercase tracking-wide text-sage" data-testid="status">{{ str_replace('_', ' ', $game->status) }}</span>
-        <span class="ml-2 font-display text-2xl tracking-[0.2em] text-gold-300" data-testid="code" title="Join code">{{ $game->code }}</span>
+        <span class="ml-2 -rotate-2 rounded-lg border-3 border-pine-950 bg-cream py-0.5 pl-2.5 pr-2 font-display text-2xl tracking-[0.2em] text-pine-950 shadow-[3px_3px_0_var(--color-cranberry-500)]" data-testid="code" title="Join code">{{ $game->code }}</span>
         <a href="{{ route('join') }}" target="_blank" class="text-sm text-sage underline decoration-pine-600 hover:text-cream">{{ preg_replace('#^https?://#', '', route('join')) }}</a>
         <button type="button" class="{{ $chip }}" data-host-link="{{ $game->hostUrl() }}" onclick="navigator.clipboard.writeText(this.dataset.hostLink); this.textContent = 'Copied host link'" title="Anyone with this link can run the game">Copy host link</button>
 
@@ -35,22 +42,20 @@
                     <input type="hidden" name="show" value="{{ $game->show_numbers ? 0 : 1 }}">
                     @include('host._switch', ['on' => ! $game->show_numbers, 'label' => 'Hide order'])
                 </form>
-                <div class="group relative">
-                    <button type="button" class="flex size-5 items-center justify-center rounded-full border border-sage/60 text-xs font-bold text-sage hover:border-cream hover:text-cream" aria-label="What does Hide order do?" aria-describedby="hide-order-tip">?</button>
-                    <div id="hide-order-tip" role="tooltip" class="invisible absolute right-0 top-7 z-20 w-72 rounded-md bg-pine-700 p-3 text-xs leading-relaxed text-cream opacity-0 shadow-lg shadow-black/40 transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-                        Hides everyone's turn number on the TV and on guests' phones, so nobody can tell how soon their turn is coming. You still see the numbers here.
-                    </div>
-                </div>
+                @include('host._help', ['id' => 'hide-order-tip', 'label' => 'What does Hide order do?', 'text' => "Hides everyone's turn number on the TV and on guests' phones, so nobody can tell how soon their turn is coming. You still see the numbers here."])
             </div>
-            <form method="POST" action="{{ route('host.word-cloud') }}">
-                @csrf
-                <input type="hidden" name="show" value="{{ $game->show_word_cloud ? 0 : 1 }}">
-                <button class="{{ $chip }} {{ $game->show_word_cloud ? $on : '' }}" aria-pressed="{{ $game->show_word_cloud ? 'true' : 'false' }}">TV word cloud: {{ $game->show_word_cloud ? 'On' : 'Off' }}</button>
-            </form>
+            <div class="flex items-center gap-1">
+                <form method="POST" action="{{ route('host.word-cloud') }}">
+                    @csrf
+                    <input type="hidden" name="show" value="{{ $game->show_word_cloud ? 0 : 1 }}">
+                    @include('host._switch', ['on' => $game->show_word_cloud, 'label' => 'TV word cloud'])
+                </form>
+                @include('host._help', ['id' => 'word-cloud-tip', 'label' => 'What does TV word cloud do?', 'text' => 'Fills the whole TV with the names of the gifts still in play. The more times a gift has been stolen, the bigger its name. Turn it off to bring back the gifts and turn order.'])
+            </div>
             <a href="{{ route('display') }}" target="_blank" class="{{ $chip }}">TV display ↗</a>
             <form method="POST" action="{{ route('host.undo') }}">
                 @csrf
-                <button class="rounded-md bg-gold-400 px-3 py-1 text-sm font-bold text-pine-950 hover:bg-gold-300">↶ Undo</button>
+                <button class="{{ $chunky }} {{ $gold }} px-3 py-0.5 text-base">↶ Undo</button>
             </form>
             <form method="POST" action="{{ route('host.reset') }}" onsubmit="return confirm('Reset the whole game? This removes every player, gift, and the action log, and it can\'t be undone.')">
                 @csrf
@@ -67,51 +72,59 @@
     @endif
 
     {{-- Laptop: this turn and the turn order on the left, gifts on the right. Phone: turn, gifts, then players. --}}
-    <div class="grid min-h-0 flex-1 lg:grid-cols-[minmax(22rem,30rem)_1fr] lg:grid-rows-[auto_1fr]">
-        <section class="border-pine-800 bg-pine-900 px-4 pb-2 pt-4 lg:col-start-1 lg:row-start-1 lg:border-r">
+    <div class="grid min-h-0 flex-1 grid-cols-1 gap-5 p-4 lg:grid-cols-[minmax(22rem,30rem)_1fr] lg:grid-rows-[auto_1fr]">
+        <section class="lg:col-start-1 lg:row-start-1">
             @if ($game->status === Game::SETUP)
+                <div class="{{ $turnCard }} bg-cream text-pine-950">
                 <h2 class="font-display text-2xl">Getting ready</h2>
-                <p class="mt-1 text-sm text-sage">Add players here or have guests scan the QR code. Draw numbers when everyone is in, adjust any numbers by hand, then start.</p>
+                <p class="mt-1 text-sm font-medium">Add players here or have guests scan the QR code. Draw numbers when everyone is in, adjust any numbers by hand, then start.</p>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <form method="POST" action="{{ route('host.draw') }}">@csrf<button class="{{ $primary }}">🎲 {{ $game->numbersDrawn() ? 'Redraw' : 'Draw' }} random numbers</button></form>
-                    <form method="POST" action="{{ route('host.start') }}">@csrf<button class="rounded-md bg-gold-400 px-4 py-1.5 font-semibold text-pine-950 hover:bg-gold-300">▶ Start the game</button></form>
+                    <form method="POST" action="{{ route('host.draw') }}">@csrf<button class="{{ $chunky }} {{ $red }}">🎲 {{ $game->numbersDrawn() ? 'Redraw' : 'Draw' }} random numbers</button></form>
+                    <form method="POST" action="{{ route('host.start') }}">@csrf<button class="{{ $chunky }} {{ $gold }}">▶ Start the game</button></form>
                 </div>
                 @if ($game->numbersDrawn())
-                    <p class="mt-2 text-xs text-sage">People who join from now on take the next number.</p>
+                    <p class="mt-2 text-xs font-medium">People who join from now on take the next number.</p>
                 @endif
+                </div>
             @elseif ($game->status === Game::PLAYING && $current)
-                <div class="text-xs font-semibold uppercase tracking-wide text-cranberry-400">Now up</div>
-                <div class="font-display text-5xl leading-tight" data-testid="current">{{ $current->label() }}</div>
+                <div class="{{ $turnCard }} bg-cranberry-500 text-snow">
+                <div class="{{ $turnLabel }}">Now up</div>
+                <div class="{{ $turnName }}" data-testid="current">{{ $current->label() }}</div>
                 @if ($game->steal_chain)
-                    <div class="mt-2 rounded-md bg-gold-400/15 px-3 py-2 text-sm text-gold-300 ring-1 ring-gold-400/40">
+                    <div class="mt-2 rounded-lg border-2 border-pine-950 bg-gold-400 px-3 py-2 text-sm font-semibold text-pine-950">
                         Steal in progress: {{ collect($game->steal_chain)->map(fn ($s) => "{$s['thief']} stole the {$s['gift']} from {$s['victim']}")->implode(' → ') }}
                     </div>
                 @endif
                 @if ($wrapped > 0)
                     <form method="POST" action="{{ route('host.open') }}" class="mt-3 flex gap-2">
                         @csrf
-                        <input name="gift_name" required maxlength="80" placeholder="What's in the gift?" class="{{ $input }} min-w-0 flex-1 py-2" aria-label="Gift name">
-                        <button class="{{ $primary }} py-2">🎁 Opened it</button>
+                        <input name="gift_name" required maxlength="80" placeholder="What's in the gift?" class="min-w-0 flex-1 rounded-xl border-3 border-pine-950 bg-snow px-3 py-2 font-medium text-pine-950 placeholder:text-pine-950/40 focus:outline-none focus:ring-3 focus:ring-gold-400" aria-label="Gift name">
+                        <button class="{{ $chunky }} {{ $gold }} whitespace-nowrap">🎁 Opened it</button>
                     </form>
-                    <p class="mt-1.5 text-xs text-sage">{{ $wrapped }} wrapped {{ Str::plural('gift', $wrapped) }} left, or steal one from the list.</p>
+                    <p class="mt-2.5 text-xs font-medium">{{ $wrapped }} wrapped {{ Str::plural('gift', $wrapped) }} left, or steal one from the list.</p>
                 @endif
+                </div>
             @elseif ($game->status === Game::FINAL_SWAP)
-                <div class="text-xs font-semibold uppercase tracking-wide text-cranberry-400">Final swap</div>
-                <div class="font-display text-5xl leading-tight">{{ $firstPlayer->label() }}</div>
+                <div class="{{ $turnCard }} bg-cranberry-500 text-snow">
+                <div class="{{ $turnLabel }}">Final swap</div>
+                <div class="{{ $turnName }}">{{ $firstPlayer->label() }}</div>
                 <p class="mt-1 text-sm">They hold the <b>{{ $firstPlayer->gift?->name }}</b>. They can swap with any unlocked gift, or keep it.</p>
-                <form method="POST" action="{{ route('host.final-swap') }}" class="mt-3">@csrf<button class="{{ $primary }}">Keep their gift and finish</button></form>
+                <form method="POST" action="{{ route('host.final-swap') }}" class="mt-3">@csrf<button class="{{ $chunky }} {{ $gold }}">Keep their gift and finish</button></form>
+                </div>
             @elseif ($game->status === Game::FINISHED)
+                <div class="{{ $turnCard }} bg-cream text-pine-950">
                 <div class="font-display text-3xl">🎉 Game over</div>
-                <p class="mt-1 text-sm text-sage">Undo if the last move was a mistake.</p>
+                <p class="mt-1 text-sm font-medium">Undo if the last move was a mistake.</p>
+                </div>
             @endif
 
         </section>
 
-        {{-- Right: every gift, then the action log. --}}
-        <section class="min-h-0 overflow-y-auto px-4 py-4 lg:col-start-2 lg:row-span-2 lg:row-start-1" data-scroll="gifts">
+        {{-- Right: the question, every gift, then the action log. The padding keeps the cards' shadows inside the scroll area. --}}
+        <section class="min-h-0 space-y-5 overflow-y-auto pb-1.5 pr-1.5 lg:col-start-2 lg:row-span-2 lg:row-start-1" data-scroll="gifts">
             @php($open = $gifts->reject->isLocked())
             @php($locked = $gifts->filter->isLocked())
-            <div class="mb-6 rounded-lg border border-pine-700 bg-pine-900 px-3 py-2.5" data-testid="host-poll">
+            <div class="{{ $panel }} px-4 py-3" data-testid="host-poll">
                 @if ($poll)
                     @php($results = $poll->results())
                     @php($answered = array_sum(array_column($results, 'votes')))
@@ -150,6 +163,7 @@
                 </details>
             </div>
 
+            <div class="{{ $panel }} p-4">
             <h2 class="flex items-baseline gap-3 font-display text-2xl">
                 Gifts
                 <span class="font-sans text-sm font-normal text-sage">{{ $gifts->count() }} opened · {{ $wrapped }} wrapped · {{ $locked->count() }} locked</span>
@@ -168,7 +182,7 @@
                     </thead>
                     <tbody>
                         @foreach ($open->concat($locked) as $gift)
-                            <tr class="border-b border-pine-800 hover:bg-pine-900 {{ $gift->isLocked() ? 'text-sage' : '' }}" data-testid="gift-{{ $gift->id }}">
+                            <tr class="border-b border-pine-800 hover:bg-pine-800 {{ $gift->isLocked() ? 'text-sage' : '' }}" data-testid="gift-{{ $gift->id }}">
                                 <td class="w-full max-w-0 py-1 pl-2">
                                     <div class="flex items-center gap-1">
                                         <span class="truncate font-semibold {{ $gift->isLocked() ? '' : 'text-cream' }}">{{ $gift->name }}</span>
@@ -194,19 +208,22 @@
                     </tbody>
                 </table>
             @endif
+            </div>
 
-            <h3 class="{{ $section }} mt-8"><span>Action log</span></h3>
-            <ol class="space-y-0.5 text-sm">
+            <div class="{{ $panel }} p-4">
+            <h2 class="font-display text-2xl">Action log</h2>
+            <ol class="mt-2 space-y-0.5 text-sm">
                 @forelse ($actions as $action)
                     <li class="px-2 {{ $action->undone_at ? 'text-pine-600 line-through' : 'text-sage' }}">{{ $action->description }}</li>
                 @empty
                     <li class="px-2 text-sage">Nothing yet.</li>
                 @endforelse
             </ol>
+            </div>
         </section>
 
         {{-- Turn order: adding players, who's up next, and who holds what. --}}
-        <section class="min-h-0 overflow-y-auto border-pine-800 bg-pine-900 px-4 pb-4 lg:col-start-1 lg:row-start-2 lg:border-r" data-scroll="turns">
+        <section class="{{ $panel }} min-h-0 overflow-y-auto px-4 pb-4 lg:col-start-1 lg:row-start-2 lg:max-h-full lg:self-start" data-scroll="turns">
             @if ($game->acceptsPlayers())
                 <form method="POST" action="{{ route('host.players.store') }}" class="mt-3 flex gap-2">
                     @csrf

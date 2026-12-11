@@ -40,6 +40,14 @@
     paint-order: stroke fill;
 }
 
+/* The holly-green sunburst behind guest pages, the TV, and the host's turn panel. */
+@utility bg-stage {
+    background-color: var(--color-holly-500);
+    background-image:
+        radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--color-gold-400) 30%, transparent), transparent 45%),
+        repeating-conic-gradient(from 3deg at 50% 20%, var(--color-holly-400) 0 7.5deg, var(--color-holly-600) 7.5deg 15deg);
+}
+
 @layer base {
     /* Never fake a bold: Rubik ships every weight we use, and Lilita One has only one. */
     html {
