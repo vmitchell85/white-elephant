@@ -39,6 +39,24 @@
         @endif
     </div>
 
+    @if ($poll)
+        @php($choice = $poll->choiceOf($player))
+        <section class="rounded-2xl bg-[#0b1a13] p-5 text-left ring-2 ring-yellow-400/60" data-testid="poll">
+            <div class="text-sm uppercase tracking-wide text-yellow-300">Question from the host</div>
+            <h2 class="mt-1 text-xl font-bold">{{ $poll->question }}</h2>
+            <form method="POST" action="{{ route('vote') }}" class="mt-3 grid gap-2">
+                @csrf
+                @foreach ($poll->options as $index => $option)
+                    <button name="choice" value="{{ $index }}" aria-pressed="{{ $choice === $index ? 'true' : 'false' }}"
+                            class="rounded-lg border px-4 py-3 text-left text-lg {{ $choice === $index ? 'border-yellow-400 bg-yellow-400/20 font-bold text-yellow-100' : 'border-white/20 bg-white/10 hover:bg-white/20' }}">
+                        {{ $choice === $index ? '✓ ' : '' }}{{ $option }}
+                    </button>
+                @endforeach
+            </form>
+            <p class="mt-2 text-sm text-stone-400">{{ $choice === null ? 'Tap an answer.' : 'Got it! Tap another answer to change it.' }}</p>
+        </section>
+    @endif
+
     @if ($current)
         @php($who = fn ($other) => ($game->show_numbers ? "#{$other->number} " : '').($other->id === $player->id ? 'You' : $other->name))
         <section class="rounded-2xl bg-[#0b1a13] p-5 text-left" data-testid="queue">

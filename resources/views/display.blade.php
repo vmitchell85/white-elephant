@@ -4,7 +4,7 @@
 
 @section('content')
 <style>
-    .tv { height: 100vh; box-sizing: border-box; padding: 2.2vw; display: grid; grid-template-columns: minmax(0, 1fr) 26%; gap: 2vw; font-size: 1.25vw; overflow: hidden; }
+    .tv { height: 100vh; box-sizing: border-box; padding: 2.2vw; display: grid; grid-template-columns: minmax(0, 1fr) 26%; grid-template-rows: minmax(0, 1fr); gap: 2vw; font-size: 1.25vw; overflow: hidden; }
     .now { background: #b91c1c; border-radius: .8em; padding: 1.2em 1.6em; margin-bottom: 1em; }
     .now .l { opacity: .8; font-size: .9em; }
     .now .n { font-size: 3.2em; font-weight: 800; line-height: 1.1; }
@@ -17,7 +17,8 @@
     .g .h { opacity: .75; font-size: .95em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .dots { letter-spacing: .15em; white-space: nowrap; }
     .empty { grid-column: 1 / -1; padding: 2em; text-align: center; font-size: 2em; opacity: .5; }
-    .side { display: flex; flex-direction: column; gap: 1.2em; }
+    .side { display: flex; flex-direction: column; gap: 1.2em; min-height: 0; overflow: hidden; }
+    .side > * { flex-shrink: 0; }
     .card { background: #0006; border-radius: .8em; padding: 1.2em; }
     .row { display: flex; justify-content: space-between; gap: 1em; padding: .4em 0; border-bottom: 1px solid #fff2; }
     .tv { position: relative; z-index: 1; }
@@ -39,11 +40,12 @@
     .lobby-info .url { font-size: 1.6em; opacity: .6; word-break: break-all; }
     .lobby-info .count { font-size: 10em; font-weight: 800; line-height: 1; margin-top: .15em; color: #fde68a; }
     .lobby-info .joined { font-size: 2.4em; font-weight: 700; }
-    .vote { margin-top: 1.4em; font-size: 1.6em; }
-    .vote .q { opacity: .8; margin-bottom: .4em; }
-    .vote .bar { display: flex; height: 1.6em; border-radius: .4em; overflow: hidden; background: #ffffff22; min-width: 16em; }
-    .vote .bar div { display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8em; white-space: nowrap; }
-    .vote .yes { background: #22c55e; } .vote .no { background: #b91c1c; }
+    .poll .q { font-weight: 800; font-size: 1.15em; line-height: 1.2; margin-bottom: .5em; }
+    .poll .opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15em .6em; margin-top: .45em; }
+    .poll .opt .bar { grid-column: 1 / -1; height: .55em; border-radius: .3em; background: #ffffff22; overflow: hidden; }
+    .poll .opt .bar div { height: 100%; background: #fde68a; border-radius: .3em; transition: width .4s ease-out; }
+    .poll .opt .c { opacity: .75; font-variant-numeric: tabular-nums; }
+    .lobby-info .poll { margin-top: 1.2em; font-size: 1.5em; text-align: left; min-width: 18em; }
     .qr { width: 75%; margin: .8em auto; background: #fff; padding: .5em; border-radius: .4em; display: block; }
 </style>
 
@@ -59,15 +61,14 @@
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const label = (p) => p ? `${p.number ? `#${p.number} ` : ''}${esc(p.name)}` : '';
 
-    /** "Should we show everyone's numbers during the game?" results as a split bar. */
-    function voteBar(v) {
-        const total = v.yes + v.no;
-        if (!total) return '<div class="vote"><div class="q">Show everyone\'s numbers? Vote when you join!</div></div>';
-        const yes = Math.round((v.yes / total) * 100);
-        return `<div class="vote"><div class="q">Show everyone's numbers during the game?</div><div class="bar">
-            ${v.yes ? `<div class="yes" style="flex:${v.yes}">Show ${v.yes} (${yes}%)</div>` : ''}
-            ${v.no ? `<div class="no" style="flex:${v.no}">Secret ${v.no} (${100 - yes}%)</div>` : ''}
-        </div></div>`;
+    /** The host's question with a bar per answer; only sent while the host shows the results. */
+    function pollCard(p, extraClass = '') {
+        if (!p) return '';
+        const total = p.results.reduce((sum, r) => sum + r.votes, 0);
+        const pct = (r) => total ? Math.round((r.votes / total) * 100) : 0;
+        return `<div class="poll ${extraClass}"><div class="q">${esc(p.question)}</div>${p.results.map((r) => `
+            <div class="opt"><span>${esc(r.label)}</span><span class="c">${r.votes} · ${pct(r)}%</span><div class="bar"><div style="width:${pct(r)}%"></div></div></div>`).join('')}
+        </div>`;
     }
 
     let render = function (s) {
@@ -116,7 +117,7 @@
                     <div class="url">${esc(s.join_url.replace(/^https?:\/\//, ''))}</div>
                     <div class="count">${s.player_count}</div>
                     <div class="joined">${s.player_count === 1 ? 'person has' : 'people have'} joined</div>
-                    ${voteBar(s.number_vote)}
+                    ${pollCard(s.poll)}
                 </div>
             </div>`;
             return;
@@ -135,6 +136,7 @@
                 <div class="fill"><div class="grid" style="--cols:${cols};--rows:${rows};--scale:${scale}em">${gifts}</div></div>
             </div>
             <div class="side">
+                ${pollCard(s.poll, 'card')}
                 <div class="card"><b>Up next</b>${next}</div>
                 ${qr}
                 ${lockedCard}

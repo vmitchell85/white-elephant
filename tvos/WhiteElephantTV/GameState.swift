@@ -34,12 +34,17 @@ struct GameState: Decodable, Equatable {
     let wordCloud: Bool
     let maxSteals: Int
     let playerCount: Int
-    let numberVote: NumberVote
+    /// The host's question and its answers so far; nil unless the host shows the results on the TV.
+    let poll: Poll?
 
-    /// Guests' answers to "Should we show everyone's numbers during the game?".
-    struct NumberVote: Decodable, Equatable {
-        let yes: Int
-        let no: Int
+    struct Poll: Decodable, Equatable {
+        struct Result: Decodable, Equatable, Hashable {
+            let label: String
+            let votes: Int
+        }
+
+        let question: String
+        let results: [Result]
     }
     let joinUrl: String
     let qrUrl: String

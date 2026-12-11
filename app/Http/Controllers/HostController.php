@@ -7,6 +7,7 @@ use App\Models\Gift;
 use App\Models\Player;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
@@ -20,6 +21,7 @@ class HostController extends Controller
         return view('host.show', [
             'game' => $game,
             'current' => $game->currentPlayer(),
+            'waiting' => $game->waitingPlayers(),
             'firstPlayer' => $game->firstPlayer(),
             'players' => $game->players()->with('gift')->orderByRaw('number is null, number')->orderBy('id')->get(),
             'gifts' => $game->gifts()->with(['holder', 'openedBy'])->orderBy('id')->get(),
@@ -111,6 +113,36 @@ class HostController extends Controller
     public function numbers(Request $request, Game $game): RedirectResponse
     {
         $game->showNumbers($request->boolean('show'));
+
+        return back();
+    }
+
+    /**
+     * Ask guests a question. Answers come one per line.
+     */
+    public function ask(Request $request, Game $game): RedirectResponse
+    {
+        $input = $request->validate([
+            'question' => ['required', 'string', 'max:120'],
+            'options' => ['required', 'string', 'max:1000'],
+        ]);
+        $options = collect(preg_split('/\R/', $input['options']))->map(fn (string $option): string => Str::limit(trim($option), 60, ''))->filter()->unique()->take(6)->values()->all();
+
+        $game->ask($input['question'], $options);
+
+        return back();
+    }
+
+    public function showPollResults(Request $request, Game $game): RedirectResponse
+    {
+        $game->showPollResults($request->boolean('show'));
+
+        return back();
+    }
+
+    public function removePoll(Game $game): RedirectResponse
+    {
+        $game->removePoll();
 
         return back();
     }

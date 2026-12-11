@@ -6,4 +6,19 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Host console palette: evergreen surfaces with cranberry and gold accents. */
+    --color-pine-950: #0b1611;
+    --color-pine-900: #112019;
+    --color-pine-800: #182c22;
+    --color-pine-700: #213a2d;
+    --color-pine-600: #2c4c3b;
+    --color-cream: #f3ede2;
+    --color-sage: #9fb4a7;
+    --color-cranberry-400: #e0606c;
+    --color-cranberry-500: #c93a48;
+    --color-cranberry-600: #a92c3a;
+    --color-gold-300: #f2d595;
+    --color-gold-400: #e4b65c;
+    --color-gold-500: #cc9a3a;
 }

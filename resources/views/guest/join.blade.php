@@ -20,17 +20,6 @@
                        class="mt-1 w-full rounded-lg border border-white/20 bg-white/10 px-4 py-3 text-lg focus:border-red-500 focus:outline-none">
             </label>
             @error('name')<p class="text-sm text-red-300">{{ $message }}</p>@enderror
-            <fieldset>
-                <legend class="text-sm text-stone-300">Quick poll: Should we show everyone's numbers during the game?</legend>
-                <div class="mt-2 grid grid-cols-2 gap-2">
-                    <label class="cursor-pointer rounded-lg border border-white/20 bg-white/10 px-3 py-3 text-center has-[:checked]:border-yellow-400 has-[:checked]:bg-yellow-400/20">
-                        <input type="radio" name="wants_number" value="1" class="sr-only" @checked(old('wants_number') === '1')> Show numbers
-                    </label>
-                    <label class="cursor-pointer rounded-lg border border-white/20 bg-white/10 px-3 py-3 text-center has-[:checked]:border-yellow-400 has-[:checked]:bg-yellow-400/20">
-                        <input type="radio" name="wants_number" value="0" class="sr-only" @checked(old('wants_number') === '0')> Keep them secret
-                    </label>
-                </div>
-            </fieldset>
             @error('game')<p class="text-sm text-red-300">{{ $message }}</p>@enderror
             <button class="w-full rounded-lg bg-red-700 py-3 text-lg font-bold hover:bg-red-600">Join the game</button>
         </form>

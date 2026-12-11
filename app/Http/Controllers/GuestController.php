@@ -33,11 +33,10 @@ class GuestController extends Controller
 
         $input = $request->validate([
             'name' => ['required', 'string', 'max:40'],
-            'wants_number' => ['nullable', 'boolean'],
         ]);
         $token = Str::random(40);
 
-        $game->addPlayer($input['name'], $token, isset($input['wants_number']) ? (bool) $input['wants_number'] : null);
+        $game->addPlayer($input['name'], $token);
 
         return redirect()->route('me')->withCookie(Cookie::forever('guest_token', $token));
     }
@@ -62,7 +61,24 @@ class GuestController extends Controller
             'upNext' => $game->status === Game::PLAYING ? $waiting->reject(fn (Player $other) => $other->id === $current?->id)->take(3) : collect(),
             'gifts' => $game->gifts()->with('holder')->orderBy('id')->get(),
             'history' => $game->history(),
+            'poll' => $game->poll,
         ]);
+    }
+
+    /**
+     * Answer the host's current question.
+     */
+    public function vote(Request $request, Game $game): RedirectResponse
+    {
+        $player = $this->guest($request, $game);
+
+        if (! $player) {
+            return redirect()->route('join');
+        }
+
+        $game->vote($player, (int) $request->validate(['choice' => ['required', 'integer', 'min:0']])['choice']);
+
+        return redirect()->route('me');
     }
 
     protected function guest(Request $request, Game $game): ?Player

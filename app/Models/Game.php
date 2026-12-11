@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -174,16 +175,73 @@ class Game extends Model
     }
 
     /**
-     * How guests answered "Should we show everyone's numbers during the game?" on the join page.
+     * The question guests are answering right now, if the host asked one.
      *
-     * @return array{yes: int, no: int}
+     * @return HasOne<Poll, $this>
      */
-    public function numberVote(): array
+    public function poll(): HasOne
     {
-        return [
-            'yes' => $this->players()->where('wants_number', true)->count(),
-            'no' => $this->players()->where('wants_number', false)->count(),
-        ];
+        return $this->hasOne(Poll::class)->latestOfMany();
+    }
+
+    /**
+     * Ask the room a new question. It replaces any earlier one, and its
+     * results stay off the TV until the host shows them.
+     *
+     * @param  array<int, string>  $options
+     */
+    public function ask(string $question, array $options): Poll
+    {
+        $this->ensure(count($options) >= 2, 'Give at least two answers.');
+
+        $poll = DB::transaction(function () use ($question, $options) {
+            $this->polls()->delete();
+
+            return $this->polls()->create(['question' => $question, 'options' => array_values($options)]);
+        });
+
+        $this->broadcastChange();
+
+        return $poll;
+    }
+
+    /**
+     * Record a guest's answer to the current question, replacing any earlier answer.
+     */
+    public function vote(Player $player, int $choice): void
+    {
+        $poll = $this->poll;
+        $this->ensure($poll !== null, 'There is no question to answer right now.');
+        $this->ensure(array_key_exists($choice, $poll->options), 'Pick one of the answers.');
+
+        $poll->votes()->updateOrCreate(['player_id' => $player->id], ['choice' => $choice]);
+        $this->broadcastChange();
+    }
+
+    /**
+     * Show or hide the current question's results on the TV screens.
+     */
+    public function showPollResults(bool $show): void
+    {
+        $this->poll?->update(['show_on_display' => $show]);
+        $this->broadcastChange();
+    }
+
+    /**
+     * Take the current question off guests' phones and the TV.
+     */
+    public function removePoll(): void
+    {
+        $this->polls()->delete();
+        $this->broadcastChange();
+    }
+
+    /**
+     * @return HasMany<Poll, $this>
+     */
+    public function polls(): HasMany
+    {
+        return $this->hasMany(Poll::class);
     }
 
     /**
@@ -231,14 +289,14 @@ class Game extends Model
     /**
      * Add a player. Once numbers are drawn, newcomers take the next number.
      */
-    public function addPlayer(string $name, ?string $guestToken = null, ?bool $wantsNumber = null): Player
+    public function addPlayer(string $name, ?string $guestToken = null): Player
     {
         $this->ensure($this->acceptsPlayers(), 'The game is no longer taking new players.');
 
-        return $this->record('join', "{$name} joined", function () use ($name, $guestToken, $wantsNumber) {
+        return $this->record('join', "{$name} joined", function () use ($name, $guestToken) {
             $number = $this->numbersDrawn() ? $this->players()->max('number') + 1 : null;
 
-            return $this->players()->create(['name' => $name, 'number' => $number, 'guest_token' => $guestToken, 'wants_number' => $wantsNumber]);
+            return $this->players()->create(['name' => $name, 'number' => $number, 'guest_token' => $guestToken]);
         });
     }
 
@@ -282,13 +340,14 @@ class Game extends Model
     }
 
     /**
-     * Start over: remove every player, gift, and logged action, and go back to
+     * Start over: remove every player, gift, question, and logged action, and go back to
      * setup. The event name and display toggles stay. This can't be undone.
      */
     public function reset(): void
     {
         DB::transaction(function () {
             $this->gifts()->delete();
+            $this->polls()->delete();
             $this->players()->delete();
             $this->actions()->delete();
             $this->update(['status' => self::SETUP, 'blocked_gift_id' => null, 'steal_chain' => null]);
@@ -498,7 +557,7 @@ class Game extends Model
 
         return [
             'game' => $this->only(['name', 'status', 'blocked_gift_id', 'steal_chain']),
-            'players' => $this->players()->get()->map->only(['id', 'name', 'number', 'guest_token', 'wants_number'])->all(),
+            'players' => $this->players()->get()->map->only(['id', 'name', 'number', 'guest_token'])->all(),
             'gifts' => $this->gifts()->get()->map->only(['id', 'name', 'holder_id', 'opened_by_id', 'steal_count'])->all(),
         ];
     }
@@ -517,7 +576,7 @@ class Game extends Model
         $stamp = fn (array $row): array => [...$row, 'game_id' => $this->id, 'created_at' => $now, 'updated_at' => $now];
 
         if ($snapshot['players'] !== []) {
-            Player::upsert(array_map($stamp, $snapshot['players']), ['id'], ['name', 'number', 'guest_token', 'wants_number', 'updated_at']);
+            Player::upsert(array_map($stamp, $snapshot['players']), ['id'], ['name', 'number', 'guest_token', 'updated_at']);
         }
 
         if ($snapshot['gifts'] !== []) {
@@ -584,7 +643,7 @@ class Game extends Model
             'show_numbers' => $this->show_numbers,
             'max_steals' => self::MAX_STEALS,
             'player_count' => $this->players()->count(),
-            'number_vote' => $this->numberVote(),
+            'poll' => $this->poll?->show_on_display ? ['question' => $this->poll->question, 'results' => $this->poll->results()] : null,
             'code' => $this->code,
             'channel' => $this->broadcastChannel(),
             'join_url' => route('join', $this),

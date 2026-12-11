@@ -17,6 +17,7 @@ Route::prefix('g/{game}')->middleware(UseGameInUrls::class)->scopeBindings()->gr
     Route::get('/', [GuestController::class, 'showJoin'])->name('join');
     Route::post('/', [GuestController::class, 'join'])->middleware('throttle:20,1');
     Route::get('/me', [GuestController::class, 'me'])->name('me');
+    Route::post('/vote', [GuestController::class, 'vote'])->middleware('throttle:30,1')->name('vote');
 
     Route::get('/display', [DisplayController::class, 'show'])->name('display');
     Route::get('/api/state', [DisplayController::class, 'state'])->name('state');
@@ -39,5 +40,8 @@ Route::prefix('g/{game}')->middleware(UseGameInUrls::class)->scopeBindings()->gr
         Route::post('/reset', 'reset')->name('.reset');
         Route::post('/word-cloud', 'wordCloud')->name('.word-cloud');
         Route::post('/numbers', 'numbers')->name('.numbers');
+        Route::post('/poll', 'ask')->name('.poll.store');
+        Route::post('/poll/display', 'showPollResults')->name('.poll.display');
+        Route::delete('/poll', 'removePoll')->name('.poll.destroy');
     });
 });

@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The TV screen, matching the web /display page ("gift cards" layout): a
 /// "Now up" header, the steal-chain banner, a grid of the opened gifts still
-/// in play, and a sidebar with the next three players, the join QR code, and
-/// the locked gifts.
+/// in play, and a sidebar with the host's question (when shown), the next
+/// three players, the join QR code, and the locked gifts.
 ///
 /// When the host turns on the word cloud, it fills the whole screen. Snow
 /// falls behind everything.
@@ -77,7 +77,9 @@ struct DisplayView: View {
                     Text(joinText(state)).font(.system(size: 30)).opacity(0.6).lineLimit(1).minimumScaleFactor(0.5)
                     Text("\(state.playerCount)").font(.system(size: 220, weight: .heavy)).foregroundStyle(Self.yellow).contentTransition(.numericText())
                     Text(state.playerCount == 1 ? "person has joined" : "people have joined").font(.system(size: 44, weight: .bold))
-                    voteBar(state.numberVote).padding(.top, 24)
+                    if let poll = state.poll {
+                        pollView(poll, size: 34).frame(width: 640).padding(.top, 24)
+                    }
                     if !store.isLive {
                         Text("Reconnecting…").font(.system(size: 22)).foregroundStyle(Self.yellow)
                     }
@@ -88,32 +90,26 @@ struct DisplayView: View {
         }
     }
 
-    /// "Should we show everyone's numbers during the game?" results as a split bar.
-    @ViewBuilder
-    private func voteBar(_ vote: GameState.NumberVote) -> some View {
-        let total = vote.yes + vote.no
-        VStack(spacing: 10) {
-            Text(total == 0 ? "Show everyone's numbers? Vote when you join!" : "Show everyone's numbers during the game?")
-                .font(.system(size: 30)).opacity(0.8)
-            if total > 0 {
-                let yesPercent = Int((Double(vote.yes) / Double(total) * 100).rounded())
-                GeometryReader { bar in
-                    HStack(spacing: 0) {
-                        if vote.yes > 0 {
-                            Text("Show \(vote.yes) (\(yesPercent)%)").lineLimit(1).minimumScaleFactor(0.4)
-                                .frame(width: bar.size.width * CGFloat(vote.yes) / CGFloat(total), height: bar.size.height)
-                                .background(Color(red: 0.133, green: 0.773, blue: 0.369))
-                        }
-                        if vote.no > 0 {
-                            Text("Secret \(vote.no) (\(100 - yesPercent)%)").lineLimit(1).minimumScaleFactor(0.4)
-                                .frame(width: bar.size.width * CGFloat(vote.no) / CGFloat(total), height: bar.size.height)
-                                .background(Self.red)
-                        }
+    /// The host's question with a bar per answer, matching the web display.
+    private func pollView(_ poll: GameState.Poll, size: CGFloat) -> some View {
+        let total = poll.results.reduce(0) { $0 + $1.votes }
+        return VStack(alignment: .leading, spacing: size * 0.35) {
+            Text(poll.question).font(.system(size: size * 1.1, weight: .heavy)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            ForEach(poll.results, id: \.self) { result in
+                let share = total == 0 ? 0 : Double(result.votes) / Double(total)
+                VStack(alignment: .leading, spacing: size * 0.15) {
+                    HStack {
+                        Text(result.label).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                        Spacer(minLength: size * 0.4)
+                        Text("\(result.votes) · \(Int((share * 100).rounded()))%").monospacedDigit().opacity(0.75).fixedSize()
                     }
-                    .font(.system(size: 26, weight: .heavy))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .font(.system(size: size))
+                    GeometryReader { bar in
+                        Capsule().fill(.white.opacity(0.13))
+                            .overlay(alignment: .leading) { Capsule().fill(Self.yellow).frame(width: bar.size.width * share) }
+                    }
+                    .frame(height: size * 0.45)
                 }
-                .frame(width: 600, height: 56)
             }
         }
     }
@@ -226,6 +222,12 @@ struct DisplayView: View {
 
     private func sidebar(_ state: GameState) -> some View {
         VStack(spacing: Self.gap) {
+            if let poll = state.poll {
+                pollView(poll, size: 28)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text("Up next").font(.system(size: 40, weight: .bold)).padding(.bottom, 6)
                 if state.upNext.isEmpty {

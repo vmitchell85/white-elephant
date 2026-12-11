@@ -39,6 +39,6 @@ class GameController extends Controller
     {
         $game = Game::host($request->validate(['name' => ['required', 'string', 'max:80']])['name']);
 
-        return redirect($game->hostUrl())->with('status', "Your game is ready! Guests join with code {$game->code}. Bookmark the host link below: it's how you get back in from another device.");
+        return redirect($game->hostUrl())->with('status', "Your game is ready! Guests join with code {$game->code}. Use Copy host link at the top and bookmark it: it's how you get back in from another device.");
     }
 }

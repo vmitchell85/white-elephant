@@ -102,7 +102,8 @@ class GuestAndDisplayTest extends TestCase
         $zoe = Player::where('name', 'Zoe')->first();
         $this->withCookie('guest_token', 'zoe-token')->get("/g/{$this->game->code}/me")->assertDontSee("#{$zoe->number}");
 
-        $this->withSession(['hosted_games' => [$this->game->id]])->get("/g/{$this->game->code}/host")->assertSee("#{$zoe->number}")->assertSee('Hidden');
+        $this->withSession(['hosted_games' => [$this->game->id]])->get("/g/{$this->game->code}/host")->assertSee("#{$zoe->number}")
+            ->assertSee('<button role="switch" aria-checked="true"', false)->assertSee('Hide order');
 
         $this->post("/g/{$this->game->code}/host/numbers", ['show' => 1]);
         $this->getJson("/g/{$this->game->code}/api/state")->assertJsonPath('current.number', 1);
@@ -137,24 +138,37 @@ class GuestAndDisplayTest extends TestCase
         $this->withCookie('guest_token', 'zoe-token')->get("/g/{$this->game->code}/me")->assertSee('#3 Zoe stole Mug from #1 Ann');
     }
 
-    public function test_guests_vote_on_knowing_their_number_and_everyone_sees_the_results(): void
+    public function test_the_host_asks_a_question_and_chooses_whether_the_tv_shows_the_results(): void
     {
-        $this->game->addPlayer('Host-added Hal');
+        $code = $this->game->code;
+        $this->game->addPlayer('Ann', 'ann-token');
+        $this->game->addPlayer('Bob', 'bob-token');
+        $this->game->addPlayer('Cat', 'cat-token');
+        $this->withSession(['hosted_games' => [$this->game->id]]);
 
-        $this->post("/g/{$this->game->code}", ['name' => 'Ann', 'wants_number' => '1'])->assertRedirect("/g/{$this->game->code}/me");
-        $this->post("/g/{$this->game->code}", ['name' => 'Bob', 'wants_number' => '0']);
-        $this->post("/g/{$this->game->code}", ['name' => 'Cat', 'wants_number' => '0']);
-        $this->post("/g/{$this->game->code}", ['name' => 'Dan']);
+        $this->post("/g/{$code}/host/poll", ['question' => 'Best cookie?', 'options' => "Sugar\n\n  Gingerbread \nSugar\nShortbread"])->assertSessionHasNoErrors();
+        $this->post("/g/{$code}/host/poll", ['question' => 'Only one?', 'options' => 'Yes'])->assertSessionHasErrors('game');
+        $this->assertSame(['Sugar', 'Gingerbread', 'Shortbread'], $this->game->poll->options);
 
-        $this->assertTrue(Player::where('name', 'Ann')->value('wants_number'));
-        $this->assertNull(Player::where('name', 'Dan')->value('wants_number'));
+        $this->withCookie('guest_token', 'ann-token')->get("/g/{$code}/me")->assertSee('Best cookie?')->assertSee('Gingerbread');
+        $this->withCookie('guest_token', 'ann-token')->post("/g/{$code}/vote", ['choice' => 0])->assertRedirect("/g/{$code}/me");
+        $this->withCookie('guest_token', 'ann-token')->post("/g/{$code}/vote", ['choice' => 1]);
+        $this->withCookie('guest_token', 'bob-token')->post("/g/{$code}/vote", ['choice' => 1]);
+        $this->withCookie('guest_token', 'cat-token')->post("/g/{$code}/vote", ['choice' => 2]);
+        $this->withCookie('guest_token', 'cat-token')->post("/g/{$code}/vote", ['choice' => 3])->assertSessionHasErrors('game');
+        $this->withCookie('guest_token', 'not-a-guest')->post("/g/{$code}/vote", ['choice' => 0])->assertRedirect("/g/{$code}");
 
-        $this->getJson("/g/{$this->game->code}/api/state")->assertJsonPath('number_vote', ['yes' => 1, 'no' => 2]);
-        $this->withSession(['hosted_games' => [$this->game->id]])->get("/g/{$this->game->code}/host")->assertSee('Show 1')->assertSee('Secret 2');
+        // Ann changed her answer, so Sugar has none and Gingerbread has two.
+        $this->get("/g/{$code}/host")->assertSeeInOrder(['Best cookie?', '3 of 3 phones answered', 'Sugar', '0', 'Gingerbread', '2 · 67%', 'Shortbread', '1 · 33%']);
+        $this->getJson("/g/{$code}/api/state")->assertJsonPath('poll', null);
 
-        // Undo removes Dan's and then Cat's join, and Cat's vote with it.
-        $this->game->undo();
-        $this->game->undo();
-        $this->getJson("/g/{$this->game->code}/api/state")->assertJsonPath('number_vote', ['yes' => 1, 'no' => 1]);
+        $this->post("/g/{$code}/host/poll/display", ['show' => 1]);
+        $this->getJson("/g/{$code}/api/state")
+            ->assertJsonPath('poll.question', 'Best cookie?')
+            ->assertJsonPath('poll.results', [['label' => 'Sugar', 'votes' => 0], ['label' => 'Gingerbread', 'votes' => 2], ['label' => 'Shortbread', 'votes' => 1]]);
+
+        $this->delete("/g/{$code}/host/poll");
+        $this->getJson("/g/{$code}/api/state")->assertJsonPath('poll', null);
+        $this->withCookie('guest_token', 'ann-token')->get("/g/{$code}/me")->assertDontSee('Best cookie?');
     }
 }

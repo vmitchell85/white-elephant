@@ -9,19 +9,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['name', 'number', 'guest_token', 'wants_number'])]
+#[Fillable(['name', 'number', 'guest_token'])]
 class Player extends Model
 {
     /** @use HasFactory<PlayerFactory> */
     use HasFactory;
-
-    /**
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return ['wants_number' => 'boolean'];
-    }
 
     /**
      * @return BelongsTo<Game, $this>
