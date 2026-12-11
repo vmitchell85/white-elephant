@@ -28,7 +28,7 @@ use Illuminate\Validation\ValidationException;
  * earlier player (the victim) without a gift, so the victim acts next and the
  * main order only moves on once someone opens a gift.
  */
-#[Fillable(['name', 'code', 'host_key', 'status', 'blocked_gift_id', 'steal_chain', 'show_word_cloud', 'show_numbers'])]
+#[Fillable(['name', 'code', 'host_key', 'status', 'blocked_gift_id', 'steal_chain', 'show_word_cloud', 'show_numbers', 'show_up_next', 'up_next_count'])]
 #[Hidden(['host_key'])]
 #[RouteKey('code')]
 class Game extends Model
@@ -50,6 +50,11 @@ class Game extends Model
      */
     public const KEEP_DAYS = 7;
 
+    /**
+     * The most players the TV and guest pages list under "Up next".
+     */
+    public const MAX_UP_NEXT = 10;
+
     public const SETUP = 'setup';
 
     public const PLAYING = 'playing';
@@ -67,6 +72,7 @@ class Game extends Model
             'steal_chain' => 'array',
             'show_word_cloud' => 'boolean',
             'show_numbers' => 'boolean',
+            'show_up_next' => 'boolean',
         ];
     }
 
@@ -488,6 +494,33 @@ class Game extends Model
     }
 
     /**
+     * Choose whether the TV screens and guest pages list who's up next, and
+     * how many players they list. Display-only, so it is not logged for undo.
+     */
+    public function showUpNext(bool $show, int $count): void
+    {
+        $this->update(['show_up_next' => $show, 'up_next_count' => max(1, min($count, self::MAX_UP_NEXT))]);
+        $this->broadcastChange();
+    }
+
+    /**
+     * The players after the current one that the TV screens and guest pages
+     * list, as the host's settings allow. Empty outside the main turns.
+     *
+     * @return Collection<int, Player>
+     */
+    public function upNext(): Collection
+    {
+        if ($this->status !== self::PLAYING || ! $this->show_up_next) {
+            return new Collection;
+        }
+
+        $current = $this->currentPlayer();
+
+        return $this->waitingPlayers()->reject(fn (Player $player) => $player->id === $current?->id)->take($this->up_next_count)->values();
+    }
+
+    /**
      * Show or hide players' numbers on the TV screens and guest pages, for
      * example to reveal the draw later. The host panel always shows them.
      * Display-only, so it is not logged for undo.
@@ -627,9 +660,8 @@ class Game extends Model
             'current' => $person($current),
             'prompt' => $prompt,
             'banner' => $banner,
-            'up_next' => $this->status === self::PLAYING
-                ? $this->waitingPlayers()->reject(fn (Player $player) => $player->id === $current?->id)->take(3)->map($person)->values()->all()
-                : [],
+            'up_next' => $this->upNext()->map($person)->all(),
+            'show_up_next' => $this->show_up_next,
             'gifts' => $this->gifts()->with('holder')->orderBy('id')->get()->map(fn (Gift $gift): array => [
                 'id' => $gift->id,
                 'name' => $gift->name,

@@ -140,7 +140,7 @@
             </div>
             <div class="side">
                 ${pollCard(s.poll, 'card')}
-                <div class="card"><b>Up next</b>${next}</div>
+                ${s.show_up_next ? `<div class="card"><b>Up next</b>${next}</div>` : ''}
                 ${qr}
                 ${lockedCard}
             </div>`;

@@ -146,8 +146,8 @@ class GuestAndDisplayTest extends TestCase
         $this->game->addPlayer('Cat', 'cat-token');
         $this->withSession(['hosted_games' => [$this->game->id]]);
 
-        $this->post("/g/{$code}/host/poll", ['question' => 'Best cookie?', 'options' => "Sugar\n\n  Gingerbread \nSugar\nShortbread"])->assertSessionHasNoErrors();
-        $this->post("/g/{$code}/host/poll", ['question' => 'Only one?', 'options' => 'Yes'])->assertSessionHasErrors('game');
+        $this->post("/g/{$code}/host/poll", ['question' => 'Best cookie?', 'options' => ['Sugar', '', '  Gingerbread ', 'Sugar', 'Shortbread']])->assertSessionHasNoErrors();
+        $this->post("/g/{$code}/host/poll", ['question' => 'Only one?', 'options' => ['Yes', ' ']])->assertSessionHasErrors('game');
         $this->assertSame(['Sugar', 'Gingerbread', 'Shortbread'], $this->game->poll->options);
 
         $this->withCookie('guest_token', 'ann-token')->get("/g/{$code}/me")->assertSee('Best cookie?')->assertSee('Gingerbread');
@@ -170,5 +170,34 @@ class GuestAndDisplayTest extends TestCase
         $this->delete("/g/{$code}/host/poll");
         $this->getJson("/g/{$code}/api/state")->assertJsonPath('poll', null);
         $this->withCookie('guest_token', 'ann-token')->get("/g/{$code}/me")->assertDontSee('Best cookie?');
+    }
+
+    public function test_the_host_settings_rename_the_game_and_choose_what_up_next_lists(): void
+    {
+        $game = $this->game;
+        foreach (['Ann', 'Bob', 'Cat', 'Dan', 'Eve'] as $name) {
+            $game->addPlayer($name, strtolower($name).'-token');
+        }
+        $game->drawNumbers();
+        Player::all()->each(fn (Player $p) => $p->update(['number' => ['Ann' => 1, 'Bob' => 2, 'Cat' => 3, 'Dan' => 4, 'Eve' => 5][$p->name]]));
+        $game->start();
+        $code = $game->code;
+        $this->withSession(['hosted_games' => [$game->id]]);
+
+        $this->getJson("/g/{$code}/api/state")->assertJsonCount(3, 'up_next')->assertJsonPath('up_next.2.name', 'Dan');
+
+        $this->patch("/g/{$code}/host/settings", ['name' => 'Office party', 'show_up_next' => 1, 'up_next_count' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('Office party', $game->refresh()->name);
+        $this->getJson("/g/{$code}/api/state")->assertJsonCount(1, 'up_next')->assertJsonPath('up_next.0.name', 'Bob')->assertJsonPath('show_up_next', true);
+        $this->withCookie('guest_token', 'eve-token')->get("/g/{$code}/me")->assertSeeInOrder(['Now up', 'Ann', 'Up next', 'Bob'])->assertDontSee('Cat');
+
+        // Leaving the switch unchecked hides the list everywhere but the host panel.
+        $this->patch("/g/{$code}/host/settings", ['name' => 'Office party', 'up_next_count' => 1]);
+        $this->getJson("/g/{$code}/api/state")->assertJsonCount(0, 'up_next')->assertJsonPath('show_up_next', false);
+        $this->withCookie('guest_token', 'eve-token')->get("/g/{$code}/me")->assertSeeInOrder(['Now up', 'Ann'])->assertDontSee('Up next');
+        $this->get("/g/{$code}/host")->assertSeeInOrder(['Up next', 'Bob', 'Cat', 'Dan', 'Eve']);
+
+        $this->patch("/g/{$code}/host/settings", ['name' => 'Office party', 'up_next_count' => 0])->assertSessionHasErrors('up_next_count');
+        $this->patch("/g/{$code}/host/settings", ['name' => 'Office party', 'up_next_count' => Game::MAX_UP_NEXT + 1])->assertSessionHasErrors('up_next_count');
     }
 }

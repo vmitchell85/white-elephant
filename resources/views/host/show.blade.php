@@ -5,7 +5,6 @@
 @php
     use App\Models\Game;
     $input = 'rounded-md border border-pine-600 bg-pine-950 px-3 py-1.5 text-cream placeholder:text-sage/60 focus:border-gold-400 focus:outline-none';
-    $primary = 'rounded-md bg-cranberry-500 px-4 py-1.5 font-semibold text-white hover:bg-cranberry-400 disabled:opacity-40';
     // Game-show accents: ink-outlined cards on the sunburst, the join code ticket, and chunky buttons for moving the game along.
     $chunky = 'rounded-xl border-3 border-pine-950 px-4 py-1.5 font-display text-lg tracking-wide shadow-[0_4px_0_var(--color-pine-950)] active:translate-y-0.5 active:shadow-[0_2px_0_var(--color-pine-950)]';
     $gold = 'bg-gold-400 text-pine-950 hover:bg-gold-300';
@@ -14,6 +13,9 @@
     $turnLabel = 'text-xs font-black uppercase tracking-widest';
     $turnName = 'font-display text-5xl leading-tight text-shadow-[3px_3px_0_var(--color-pine-950)] text-stroke-3';
     $panel = 'rounded-2xl border-3 border-pine-950 bg-pine-900 shadow-pop-sm';
+    $modal = 'm-auto w-[min(32rem,calc(100%-2rem))] rounded-2xl border-3 border-pine-950 bg-cream p-6 text-pine-950 shadow-pop backdrop:bg-black/70';
+    $label = 'block text-xs font-black uppercase tracking-widest';
+    $field = 'w-full rounded-xl border-3 border-pine-950 bg-snow px-3 py-2 font-medium text-pine-950 placeholder:text-pine-950/40 focus:outline-none focus:ring-3 focus:ring-gold-400';
     $chip = 'rounded-md bg-pine-800 px-2.5 py-1 text-sm hover:bg-pine-700';
     $section = 'mb-1.5 mt-5 flex items-baseline justify-between text-xs font-semibold uppercase tracking-wide text-sage';
     $row = 'flex min-h-8 items-center gap-2 border-b border-pine-800 px-2 py-1 text-sm';
@@ -23,13 +25,9 @@
 
 @section('content')
 <div class="flex min-h-screen flex-col bg-stage bg-fixed text-cream lg:h-screen">
-    {{-- Top bar: the event, how guests join, display toggles, and undo. --}}
+    {{-- Top bar: the event, how guests join, display toggles, and settings. --}}
     <header class="flex flex-wrap items-center gap-2 border-b-3 border-pine-950 bg-pine-900 px-4 py-2">
-        <form method="POST" action="{{ route('host.rename') }}" class="flex min-w-0 items-center gap-1">
-            @csrf
-            <input name="name" value="{{ $game->name }}" class="w-56 min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 font-display text-xl hover:border-pine-600 focus:border-gold-400 focus:outline-none" aria-label="Event name">
-            <button class="rounded px-1.5 py-0.5 text-xs text-sage hover:bg-pine-700 hover:text-cream">Rename</button>
-        </form>
+        <h1 class="min-w-0 max-w-72 truncate px-2 font-display text-xl">{{ $game->name }}</h1>
         <span class="rounded bg-pine-700 px-2 py-0.5 text-xs uppercase tracking-wide text-sage" data-testid="status">{{ str_replace('_', ' ', $game->status) }}</span>
         <span class="ml-2 -rotate-2 rounded-lg border-3 border-pine-950 bg-cream py-0.5 pl-2.5 pr-2 font-display text-2xl tracking-[0.2em] text-pine-950 shadow-[3px_3px_0_var(--color-cranberry-500)]" data-testid="code" title="Join code">{{ $game->code }}</span>
         <a href="{{ route('join') }}" target="_blank" class="text-sm text-sage underline decoration-pine-600 hover:text-cream">{{ preg_replace('#^https?://#', '', route('join')) }}</a>
@@ -53,14 +51,7 @@
                 @include('host._help', ['id' => 'word-cloud-tip', 'label' => 'What does TV word cloud do?', 'text' => 'Fills the whole TV with the names of the gifts still in play. The more times a gift has been stolen, the bigger its name. Turn it off to bring back the gifts and turn order.'])
             </div>
             <a href="{{ route('display') }}" target="_blank" class="{{ $chip }}">TV display ↗</a>
-            <form method="POST" action="{{ route('host.undo') }}">
-                @csrf
-                <button class="{{ $chunky }} {{ $gold }} px-3 py-0.5 text-base">↶ Undo</button>
-            </form>
-            <form method="POST" action="{{ route('host.reset') }}" onsubmit="return confirm('Reset the whole game? This removes every player, gift, and the action log, and it can\'t be undone.')">
-                @csrf
-                <button class="rounded-md px-2.5 py-1 text-sm text-cranberry-400 hover:bg-cranberry-500/15">Reset</button>
-            </form>
+            <button type="button" class="{{ $chip }}" onclick="document.getElementById('settings').showModal()">⚙ Settings</button>
         </div>
     </header>
 
@@ -149,18 +140,12 @@
                         @endforeach
                     </ul>
                 @endif
-                <details class="group" @if ($errors->has('question') || $errors->has('options')) open @endif>
-                    <summary class="cursor-pointer list-none text-sm text-sage hover:text-cream {{ $poll ? 'mt-2' : '' }}">
-                        <span class="group-open:hidden">{{ $poll ? '+ Ask a different question' : '+ Ask guests a question' }}</span><span class="hidden group-open:inline">− Cancel</span>
-                    </summary>
-                    <form method="POST" action="{{ route('host.poll.store') }}" class="mt-2 grid gap-2 sm:grid-cols-[1fr_14rem_auto] sm:items-start">
-                        @csrf
-                        <input name="question" value="{{ old('question') }}" required maxlength="120" placeholder="Should we show everyone's numbers?" class="{{ $input }}" aria-label="Question">
-                        <textarea name="options" required rows="2" class="{{ $input }} resize-y" aria-label="Answers, one per line">{{ old('options', "Yes\nNo") }}</textarea>
-                        <button class="{{ $primary }}">Ask</button>
-                        <p class="text-xs text-sage sm:col-span-3">Answers go one per line, up to 6. Guests answer on their phones; results stay off the TV until you show them.@if ($poll) Asking replaces the current question.@endif</p>
-                    </form>
-                </details>
+                <div class="flex items-center gap-3 {{ $poll ? 'mt-3' : '' }}">
+                    @unless ($poll)
+                        <span class="text-sm text-sage">Ask guests anything. They answer on their phones, and you choose whether the TV shows the results.</span>
+                    @endunless
+                    <button type="button" class="{{ $chunky }} {{ $gold }} ml-auto whitespace-nowrap px-3 py-0.5 text-base" onclick="document.getElementById('ask-question').showModal()">{{ $poll ? 'Ask a different question' : 'Ask a question' }}</button>
+                </div>
             </div>
 
             <div class="{{ $panel }} p-4">
@@ -211,7 +196,13 @@
             </div>
 
             <div class="{{ $panel }} p-4">
-            <h2 class="font-display text-2xl">Action log</h2>
+            <h2 class="flex items-center justify-between gap-3 font-display text-2xl">
+                Action log
+                <form method="POST" action="{{ route('host.undo') }}">
+                    @csrf
+                    <button class="{{ $chunky }} {{ $gold }} px-3 py-0.5 text-base">↶ Undo</button>
+                </form>
+            </h2>
             <ol class="mt-2 space-y-0.5 text-sm">
                 @forelse ($actions as $action)
                     <li class="px-2 {{ $action->undone_at ? 'text-pine-600 line-through' : 'text-sage' }}">{{ $action->description }}</li>
@@ -288,6 +279,13 @@
 
     </div>
 </div>
+@include('host._ask')
+@include('host._settings')
+@if ($errors->hasAny(['question', 'options', 'options.*']))
+    <script type="module">document.getElementById('ask-question').showModal();</script>
+@elseif ($errors->hasAny(['name', 'up_next_count']))
+    <script type="module">document.getElementById('settings').showModal();</script>
+@endif
 @endsection
 
 @push('scripts')

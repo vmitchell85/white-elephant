@@ -25,7 +25,7 @@ Route::prefix('g/{game}')->middleware(UseGameInUrls::class)->scopeBindings()->gr
 
     Route::prefix('host')->name('host')->middleware(EnsureHost::class)->controller(HostController::class)->group(function () {
         Route::get('/', 'show');
-        Route::post('/name', 'rename')->name('.rename');
+        Route::patch('/settings', 'settings')->name('.settings');
         Route::post('/players', 'addPlayer')->name('.players.store');
         Route::patch('/players/{player}/name', 'renamePlayer')->name('.players.rename');
         Route::patch('/players/{player}/number', 'setNumber')->name('.players.number');

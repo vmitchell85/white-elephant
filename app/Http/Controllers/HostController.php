@@ -30,11 +30,22 @@ class HostController extends Controller
         ]);
     }
 
-    public function rename(Request $request, Game $game): RedirectResponse
+    /**
+     * Save the settings card: the event name and what the screens list under "Up next".
+     */
+    public function settings(Request $request, Game $game): RedirectResponse
     {
-        $game->rename($request->validate(['name' => ['required', 'string', 'max:80']])['name']);
+        $input = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'up_next_count' => ['required', 'integer', 'min:1', 'max:'.Game::MAX_UP_NEXT],
+        ]);
 
-        return back();
+        if ($input['name'] !== $game->name) {
+            $game->rename($input['name']);
+        }
+        $game->showUpNext($request->boolean('show_up_next'), $input['up_next_count']);
+
+        return back()->with('status', 'Settings saved.');
     }
 
     public function addPlayer(Request $request, Game $game): RedirectResponse
@@ -118,15 +129,16 @@ class HostController extends Controller
     }
 
     /**
-     * Ask guests a question. Answers come one per line.
+     * Ask guests a question. Blank and repeated answers are dropped, and up to six are kept.
      */
     public function ask(Request $request, Game $game): RedirectResponse
     {
         $input = $request->validate([
             'question' => ['required', 'string', 'max:120'],
-            'options' => ['required', 'string', 'max:1000'],
+            'options' => ['required', 'array', 'max:20'],
+            'options.*' => ['nullable', 'string', 'max:200'],
         ]);
-        $options = collect(preg_split('/\R/', $input['options']))->map(fn (string $option): string => Str::limit(trim($option), 60, ''))->filter()->unique()->take(6)->values()->all();
+        $options = collect($input['options'])->map(fn (?string $option): string => (string) $option)->map(fn (string $option): string => Str::limit(trim($option), 60, ''))->filter()->unique()->take(6)->values()->all();
 
         $game->ask($input['question'], $options);
 
