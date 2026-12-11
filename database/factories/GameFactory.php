@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Game;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Str;
 
 /**
  * @extends Factory<Game>
@@ -19,7 +20,10 @@ class GameFactory extends Factory
     {
         return [
             'name' => 'White Elephant',
+            'code' => Game::newCode(),
+            'host_key' => Str::random(40),
             'status' => 'setup',
+            'show_numbers' => false,
         ];
     }
 }

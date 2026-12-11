@@ -16,18 +16,18 @@ use Illuminate\View\View;
  */
 class GuestController extends Controller
 {
-    public function showJoin(Request $request): View|RedirectResponse
+    public function showJoin(Request $request, Game $game): View|RedirectResponse
     {
-        if ($this->guest($request)) {
+        if ($this->guest($request, $game)) {
             return redirect()->route('me');
         }
 
-        return view('guest.join', ['game' => Game::current()]);
+        return view('guest.join', ['game' => $game]);
     }
 
-    public function join(Request $request): RedirectResponse
+    public function join(Request $request, Game $game): RedirectResponse
     {
-        if ($this->guest($request)) {
+        if ($this->guest($request, $game)) {
             return redirect()->route('me');
         }
 
@@ -37,20 +37,19 @@ class GuestController extends Controller
         ]);
         $token = Str::random(40);
 
-        Game::current()->addPlayer($input['name'], $token, isset($input['wants_number']) ? (bool) $input['wants_number'] : null);
+        $game->addPlayer($input['name'], $token, isset($input['wants_number']) ? (bool) $input['wants_number'] : null);
 
         return redirect()->route('me')->withCookie(Cookie::forever('guest_token', $token));
     }
 
-    public function me(Request $request): View|RedirectResponse
+    public function me(Request $request, Game $game): View|RedirectResponse
     {
-        $player = $this->guest($request);
+        $player = $this->guest($request, $game);
 
         if (! $player) {
             return redirect()->route('join');
         }
 
-        $game = Game::current();
         $player->load('gift');
         $waiting = $game->waitingPlayers();
         $current = $game->currentPlayer();
@@ -66,10 +65,10 @@ class GuestController extends Controller
         ]);
     }
 
-    protected function guest(Request $request): ?Player
+    protected function guest(Request $request, Game $game): ?Player
     {
         $token = $request->cookie('guest_token');
 
-        return $token ? Player::where('guest_token', $token)->first() : null;
+        return $token ? $game->players()->where('guest_token', $token)->first() : null;
     }
 }

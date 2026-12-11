@@ -97,5 +97,5 @@
 @endsection
 
 @push('scripts')
-<script type="module">window.onGameUpdated(() => location.reload());</script>
+<script type="module">window.onGameUpdated(@json($game->broadcastChannel()), () => location.reload());</script>
 @endpush

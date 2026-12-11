@@ -1,6 +1,6 @@
 import Foundation
 
-/// The JSON served by `GET /api/state` (see `Game::displayState()` in Laravel).
+/// The JSON served by `GET /g/{code}/api/state` (see `Game::displayState()` in Laravel).
 struct GameState: Decodable, Equatable {
     struct Person: Decodable, Equatable, Hashable {
         let number: Int?
@@ -43,5 +43,7 @@ struct GameState: Decodable, Equatable {
     }
     let joinUrl: String
     let qrUrl: String
+    /// The Reverb channel that announces this game's changes, `game.{code}`.
+    let channel: String
     let reverb: Reverb
 }

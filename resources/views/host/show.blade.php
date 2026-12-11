@@ -48,6 +48,19 @@
         <div class="rounded-lg bg-red-500/30 px-4 py-2 text-red-100" role="alert">{{ $errors->first() }}</div>
     @endif
 
+    <section class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl bg-black/30 px-5 py-4">
+        <div>
+            <span class="text-sm text-stone-400">Join code</span>
+            <span class="ml-1 font-mono text-2xl font-extrabold tracking-widest text-yellow-200" data-testid="code">{{ $game->code }}</span>
+        </div>
+        <div class="text-sm text-stone-300">Guests go to <a href="{{ route('join') }}" target="_blank" class="underline">{{ preg_replace('#^https?://#', '', route('join')) }}</a></div>
+        <label class="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2 text-sm sm:flex-nowrap">
+            <span class="basis-full text-stone-400 sm:basis-auto sm:shrink-0">Host link, keep it private:</span>
+            <input readonly value="{{ $game->hostUrl() }}" onclick="this.select()" class="{{ $input }} min-w-0 flex-1 font-mono text-xs">
+            <button type="button" class="{{ $ghost }}" onclick="navigator.clipboard.writeText(this.previousElementSibling.value); this.textContent = 'Copied'">Copy</button>
+        </label>
+    </section>
+
     <div class="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div class="space-y-6">
             {{-- Turn panel --}}
@@ -229,7 +242,7 @@
 @push('scripts')
 {{-- Keep the panel fresh when guests join from their phones, unless the host is typing. --}}
 <script type="module">
-    window.onGameUpdated(() => {
+    window.onGameUpdated(@json($game->broadcastChannel()), () => {
         const typing = document.activeElement?.matches('input') && document.activeElement.value !== document.activeElement.defaultValue;
         if (!typing && !document.querySelector('dialog[open]')) location.reload();
     });

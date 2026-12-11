@@ -4,11 +4,11 @@ namespace Database\Seeders;
 
 use App\Models\Game;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 
 /**
- * Wipes the game and fills the lobby: 25 players with drawn numbers, not
- * started yet. Run with `php artisan db:seed --class=LobbySeeder`.
+ * Starts a new game and fills its lobby: 25 players with drawn numbers, not
+ * started yet, and prints its join code and host link. Run with
+ * `php artisan db:seed --class=LobbySeeder`.
  */
 class LobbySeeder extends Seeder
 {
@@ -20,18 +20,13 @@ class LobbySeeder extends Seeder
 
     public function run(): void
     {
-        DB::transaction(function () {
-            DB::table('game_actions')->delete();
-            DB::table('gifts')->delete();
-            DB::table('players')->delete();
-            DB::table('games')->delete();
-        });
-
-        $game = Game::current();
+        $game = Game::host('White Elephant');
         foreach (self::NAMES as $name) {
             $game->addPlayer($name);
         }
 
         $game->drawNumbers();
+
+        $this->command?->info("Game {$game->code}. Host link: {$game->hostUrl()}");
     }
 }

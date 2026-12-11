@@ -12,34 +12,44 @@ class GuestAndDisplayTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected Game $game;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->game = Game::factory()->create();
+    }
+
     public function test_a_guest_joins_and_sees_turns_until_theirs(): void
     {
-        $game = Game::current();
-        $game->addPlayer('Ann');
+        $game = $this->game;
+        $ann = $game->addPlayer('Ann');
         $game->addPlayer('Bob');
         $game->drawNumbers();
+        $game->setNumber($ann->refresh(), 1);
         $game->start();
         $game->showNumbers(true);
 
-        $response = $this->post('/join', ['name' => 'Zoe']);
-        $response->assertRedirect('/me');
+        $response = $this->post("/g/{$this->game->code}", ['name' => 'Zoe']);
+        $response->assertRedirect("/g/{$this->game->code}/me");
         $token = Player::where('name', 'Zoe')->value('guest_token');
         $this->assertSame(3, Player::where('name', 'Zoe')->value('number'));
 
-        $this->withCookie('guest_token', $token)->get('/me')
+        $this->withCookie('guest_token', $token)->get("/g/{$this->game->code}/me")
             ->assertOk()
             ->assertSee('#3')
             ->assertSee('2 turns until yours')
             ->assertSeeInOrder(['Now up', '#1 Ann', 'Up next', '#2 Bob', '#3 You']);
 
         $game->open('Mug');
-        $this->withCookie('guest_token', $token)->get('/me')->assertSee('1 turn until yours');
+        $this->withCookie('guest_token', $token)->get("/g/{$this->game->code}/me")->assertSee('1 turn until yours');
 
         $game->open('Socks');
-        $this->withCookie('guest_token', $token)->get('/me')->assertSee("It's your turn!", false);
+        $this->withCookie('guest_token', $token)->get("/g/{$this->game->code}/me")->assertSee("It's your turn!", false);
 
         // Returning to the join page keeps the same player.
-        $this->withCookie('guest_token', $token)->get('/join')->assertRedirect('/me');
+        $this->withCookie('guest_token', $token)->get("/g/{$this->game->code}")->assertRedirect("/g/{$this->game->code}/me");
     }
 
     public function test_display_state_matches_the_tv_layout(): void
@@ -47,7 +57,7 @@ class GuestAndDisplayTest extends TestCase
         config(['app.url' => 'https://party.example']);
         $this->app->getProvider(AppServiceProvider::class)->boot();
 
-        $game = Game::current();
+        $game = $this->game;
         foreach (['Ann', 'Bob', 'Cat', 'Dan', 'Eve'] as $index => $name) {
             $game->addPlayer($name);
         }
@@ -58,7 +68,7 @@ class GuestAndDisplayTest extends TestCase
         $game->open('Socks');
         $game->steal($game->gifts()->where('name', 'Mug')->first());
 
-        $this->getJson('/api/state')
+        $this->getJson("/g/{$this->game->code}/api/state")
             ->assertOk()
             ->assertJsonPath('current.name', 'Ann')
             ->assertJsonPath('up_next.0.name', 'Dan')
@@ -68,42 +78,40 @@ class GuestAndDisplayTest extends TestCase
             ->assertJsonPath('gifts.0.steals', 1)
             ->assertJsonPath('gifts.0.blocked', true)
             ->assertJsonPath('wrapped_count', 3)
-            ->assertJsonPath('join_url', 'https://party.example/join')
+            ->assertJsonPath('join_url', "https://party.example/g/{$this->game->code}")
             ->assertJsonPath('banner', "Steal in progress: Cat stole the Mug from Ann → Ann's turn (can't take the Mug straight back)");
 
-        config(['app.host_password' => 'elves']);
-        $this->withSession(['is_host' => true])->post('/host/word-cloud', ['show' => 1]);
-        $this->getJson('/api/state')->assertJsonPath('word_cloud', true)->assertJsonPath('current.name', 'Ann');
+        $this->withSession(['hosted_games' => [$this->game->id]])->post("/g/{$this->game->code}/host/word-cloud", ['show' => 1]);
+        $this->getJson("/g/{$this->game->code}/api/state")->assertJsonPath('word_cloud', true)->assertJsonPath('current.name', 'Ann');
 
-        $this->get('/display')->assertOk();
-        $this->get('/qr.svg')->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
+        $this->get("/g/{$this->game->code}/display")->assertOk();
+        $this->get("/g/{$this->game->code}/qr.svg")->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
     }
 
     public function test_hiding_numbers_hides_them_from_guests_and_screens_only(): void
     {
-        $game = Game::current();
+        $game = $this->game;
         $game->addPlayer('Ann');
         $game->addPlayer('Zoe', 'zoe-token');
         $game->drawNumbers();
         $this->assertFalse($game->show_numbers);
-        $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertDontSee('number');
+        $this->withCookie('guest_token', 'zoe-token')->get("/g/{$this->game->code}/me")->assertDontSee('number');
         $game->start();
 
-        $this->getJson('/api/state')->assertJsonPath('current.number', null)->assertJsonPath('show_numbers', false);
+        $this->getJson("/g/{$this->game->code}/api/state")->assertJsonPath('current.number', null)->assertJsonPath('show_numbers', false);
         $zoe = Player::where('name', 'Zoe')->first();
-        $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertDontSee("#{$zoe->number}");
+        $this->withCookie('guest_token', 'zoe-token')->get("/g/{$this->game->code}/me")->assertDontSee("#{$zoe->number}");
 
-        config(['app.host_password' => 'elves']);
-        $this->withSession(['is_host' => true])->get('/host')->assertSee("#{$zoe->number}")->assertSee('Hidden');
+        $this->withSession(['hosted_games' => [$this->game->id]])->get("/g/{$this->game->code}/host")->assertSee("#{$zoe->number}")->assertSee('Hidden');
 
-        $this->post('/host/numbers', ['show' => 1]);
-        $this->getJson('/api/state')->assertJsonPath('current.number', 1);
-        $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertSee("#{$zoe->number}");
+        $this->post("/g/{$this->game->code}/host/numbers", ['show' => 1]);
+        $this->getJson("/g/{$this->game->code}/api/state")->assertJsonPath('current.number', 1);
+        $this->withCookie('guest_token', 'zoe-token')->get("/g/{$this->game->code}/me")->assertSee("#{$zoe->number}");
     }
 
     public function test_guests_see_gift_statuses_and_the_history_of_plays(): void
     {
-        $game = Game::current();
+        $game = $this->game;
         $game->addPlayer('Ann');
         $game->addPlayer('Bob');
         $game->addPlayer('Zoe', 'zoe-token');
@@ -116,7 +124,7 @@ class GuestAndDisplayTest extends TestCase
         $game->open('Candle');
         $game->undo();
 
-        $this->withCookie('guest_token', 'zoe-token')->get('/me')
+        $this->withCookie('guest_token', 'zoe-token')->get("/g/{$this->game->code}/me")
             ->assertOk()
             ->assertSeeInOrder(['Mug', 'You', '●○○', 'Socks', 'Bob', '○○○'])
             ->assertSeeInOrder(['Zoe stole Mug from Ann', 'Bob opened Socks', 'Ann opened Mug'])
@@ -126,28 +134,27 @@ class GuestAndDisplayTest extends TestCase
             ->assertDontSee('Up next');
 
         $game->showNumbers(true);
-        $this->withCookie('guest_token', 'zoe-token')->get('/me')->assertSee('#3 Zoe stole Mug from #1 Ann');
+        $this->withCookie('guest_token', 'zoe-token')->get("/g/{$this->game->code}/me")->assertSee('#3 Zoe stole Mug from #1 Ann');
     }
 
     public function test_guests_vote_on_knowing_their_number_and_everyone_sees_the_results(): void
     {
-        config(['app.host_password' => 'elves']);
-        Game::current()->addPlayer('Host-added Hal');
+        $this->game->addPlayer('Host-added Hal');
 
-        $this->post('/join', ['name' => 'Ann', 'wants_number' => '1'])->assertRedirect('/me');
-        $this->post('/join', ['name' => 'Bob', 'wants_number' => '0']);
-        $this->post('/join', ['name' => 'Cat', 'wants_number' => '0']);
-        $this->post('/join', ['name' => 'Dan']);
+        $this->post("/g/{$this->game->code}", ['name' => 'Ann', 'wants_number' => '1'])->assertRedirect("/g/{$this->game->code}/me");
+        $this->post("/g/{$this->game->code}", ['name' => 'Bob', 'wants_number' => '0']);
+        $this->post("/g/{$this->game->code}", ['name' => 'Cat', 'wants_number' => '0']);
+        $this->post("/g/{$this->game->code}", ['name' => 'Dan']);
 
         $this->assertTrue(Player::where('name', 'Ann')->value('wants_number'));
         $this->assertNull(Player::where('name', 'Dan')->value('wants_number'));
 
-        $this->getJson('/api/state')->assertJsonPath('number_vote', ['yes' => 1, 'no' => 2]);
-        $this->withSession(['is_host' => true])->get('/host')->assertSee('Show 1')->assertSee('Secret 2');
+        $this->getJson("/g/{$this->game->code}/api/state")->assertJsonPath('number_vote', ['yes' => 1, 'no' => 2]);
+        $this->withSession(['hosted_games' => [$this->game->id]])->get("/g/{$this->game->code}/host")->assertSee('Show 1')->assertSee('Secret 2');
 
         // Undo removes Dan's and then Cat's join, and Cat's vote with it.
-        Game::current()->undo();
-        Game::current()->undo();
-        $this->getJson('/api/state')->assertJsonPath('number_vote', ['yes' => 1, 'no' => 1]);
+        $this->game->undo();
+        $this->game->undo();
+        $this->getJson("/g/{$this->game->code}/api/state")->assertJsonPath('number_vote', ['yes' => 1, 'no' => 1]);
     }
 }

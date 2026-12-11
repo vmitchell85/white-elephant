@@ -184,6 +184,6 @@
     addEventListener('resize', () => { fitCloud(); fitTitles(); });
 
     render(window.initialState);
-    window.onGameUpdated(async () => render(await (await fetch(@json(route('state')), { headers: { Accept: 'application/json' } })).json()));
+    window.onGameUpdated(@json($state['channel']), async () => render(await (await fetch(@json(route('state')), { headers: { Accept: 'application/json' } })).json()));
 </script>
 @endpush

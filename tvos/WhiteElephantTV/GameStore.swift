@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// Loads the game state from the Laravel app and reloads it whenever Reverb
-/// sends `game.updated` on the public `game` channel. Polls every 30 seconds
-/// as a fallback and reconnects the websocket when it drops.
+/// Loads one game's state from the Laravel app and reloads it whenever Reverb
+/// sends `game.updated` on the game's public `game.{code}` channel. Polls
+/// every 30 seconds as a fallback and reconnects the websocket when it drops.
 @MainActor
 @Observable
 final class GameStore {
@@ -12,6 +12,7 @@ final class GameStore {
     var isLive = false
 
     let serverURL: URL
+    let gameCode: String
     private var socket: URLSessionWebSocketTask?
     private var tasks: [Task<Void, Never>] = []
 
@@ -21,8 +22,9 @@ final class GameStore {
         return decoder
     }()
 
-    init(serverURL: URL) {
+    init(serverURL: URL, gameCode: String) {
         self.serverURL = serverURL
+        self.gameCode = gameCode
     }
 
     func start() {
@@ -52,9 +54,13 @@ final class GameStore {
 
     func reload() async {
         do {
-            var request = URLRequest(url: serverURL.appending(path: "api/state"))
+            var request = URLRequest(url: serverURL.appending(path: "g/\(gameCode)/api/state"))
             request.setValue("application/json", forHTTPHeaderField: "Accept")
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if (response as? HTTPURLResponse)?.statusCode == 404 {
+                self.error = "There's no game with code \(gameCode). Press Play/Pause to change it."
+                return
+            }
             let newState = try Self.decoder.decode(GameState.self, from: data)
             if newState != state {
                 state = newState
@@ -71,7 +77,7 @@ final class GameStore {
         if state == nil {
             await reload()
         }
-        guard let reverb = state?.reverb else { return }
+        guard let reverb = state?.reverb, let channel = state?.channel else { return }
 
         var components = URLComponents()
         components.scheme = reverb.scheme == "https" ? "wss" : "ws"
@@ -99,7 +105,7 @@ final class GameStore {
 
             switch event {
             case "pusher:connection_established":
-                try? await socket.send(.string(#"{"event":"pusher:subscribe","data":{"channel":"game"}}"#))
+                try? await socket.send(.string(#"{"event":"pusher:subscribe","data":{"channel":"\#(channel)"}}"#))
             case "pusher_internal:subscription_succeeded":
                 isLive = true
                 await reload()

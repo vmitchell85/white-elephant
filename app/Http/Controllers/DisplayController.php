@@ -17,20 +17,20 @@ use Illuminate\View\View;
  */
 class DisplayController extends Controller
 {
-    public function show(): View
+    public function show(Game $game): View
     {
-        return view('display', ['state' => Game::current()->displayState()]);
+        return view('display', ['state' => $game->displayState()]);
     }
 
-    public function state(): JsonResponse
+    public function state(Game $game): JsonResponse
     {
-        return response()->json(Game::current()->displayState());
+        return response()->json($game->displayState());
     }
 
-    public function qr(): Response
+    public function qr(Game $game): Response
     {
         $writer = new Writer(new ImageRenderer(new RendererStyle(400, 1), new SvgImageBackEnd));
 
-        return response($writer->writeString(route('join')), 200, ['Content-Type' => 'image/svg+xml']);
+        return response($writer->writeString(route('join', $game)), 200, ['Content-Type' => 'image/svg+xml']);
     }
 }

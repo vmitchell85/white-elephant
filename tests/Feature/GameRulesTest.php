@@ -15,6 +15,15 @@ class GameRulesTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected Game $game;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->game = Game::factory()->create();
+    }
+
     /**
      * Starts a game with players numbered 1..n in the order given.
      *
@@ -22,7 +31,7 @@ class GameRulesTest extends TestCase
      */
     protected function startGame(array $names): Game
     {
-        $game = Game::current();
+        $game = $this->game;
 
         foreach ($names as $name) {
             $game->addPlayer($name);
@@ -47,19 +56,9 @@ class GameRulesTest extends TestCase
         return Gift::where('name', $name)->firstOrFail();
     }
 
-    public function test_host_routes_require_the_password(): void
-    {
-        config(['app.host_password' => 'elves']);
-
-        $this->get('/host')->assertRedirect('/host/login');
-        $this->post('/host/login', ['password' => 'nope'])->assertSessionHasErrors('password');
-        $this->post('/host/login', ['password' => 'elves'])->assertRedirect('/host');
-        $this->get('/host')->assertOk()->assertSee('Getting ready');
-    }
-
     public function test_draw_assigns_each_player_a_unique_number_and_late_joiners_take_the_next(): void
     {
-        $game = Game::current();
+        $game = $this->game;
         foreach (['Ann', 'Bob', 'Cat', 'Dan'] as $name) {
             $game->addPlayer($name);
         }
@@ -211,28 +210,27 @@ class GameRulesTest extends TestCase
     public function test_seeders_build_the_lobby_and_a_halfway_game(): void
     {
         $this->seed(LobbySeeder::class);
-        $game = Game::current();
+        $game = Game::latest('id')->first();
         $this->assertSame(Game::SETUP, $game->status);
-        $this->assertSame(range(1, 25), Player::orderBy('number')->pluck('number')->all());
+        $this->assertSame(range(1, 25), $game->players()->orderBy('number')->pluck('number')->all());
 
         $this->seed(HalfwaySeeder::class);
-        $game = Game::current();
+        $game = Game::latest('id')->first();
         $this->assertSame(Game::PLAYING, $game->status);
-        $this->assertSame(25, Player::count());
-        $this->assertSame(13, Gift::count());
-        $this->assertTrue(Gift::all()->contains(fn (Gift $gift) => $gift->isLocked()));
+        $this->assertSame(25, $game->players()->count());
+        $this->assertSame(13, $game->gifts()->count());
+        $this->assertTrue($game->gifts()->get()->contains(fn (Gift $gift) => $gift->isLocked()));
         $this->assertCount(2, $game->steal_chain);
     }
 
     public function test_reset_clears_the_game_back_to_setup(): void
     {
-        config(['app.host_password' => 'elves']);
         $game = $this->startGame(['Ann', 'Bob', 'Cat']);
         $game->rename('Office party');
         $game->open('Mug');
         $game->steal($this->gift('Mug'));
 
-        $this->withSession(['is_host' => true])->post('/host/reset')->assertSessionHas('status');
+        $this->withSession(['hosted_games' => [$this->game->id]])->post("/g/{$this->game->code}/host/reset")->assertSessionHas('status');
 
         $game->refresh();
         $this->assertSame(Game::SETUP, $game->status);
@@ -246,7 +244,7 @@ class GameRulesTest extends TestCase
 
     public function test_undo_brings_back_a_removed_player(): void
     {
-        $game = Game::current();
+        $game = $this->game;
         $player = $game->addPlayer('Ann');
         $game->removePlayer($player);
         $this->assertSame(0, Player::count());
@@ -257,24 +255,23 @@ class GameRulesTest extends TestCase
 
     public function test_host_panel_runs_a_turn_end_to_end(): void
     {
-        config(['app.host_password' => 'elves']);
-        $this->withSession(['is_host' => true]);
+        $this->withSession(['hosted_games' => [$this->game->id]]);
 
-        $this->post('/host/players', ['name' => 'Ann']);
-        $this->post('/host/players', ['name' => 'Bob']);
-        $this->post('/host/draw');
-        $this->post('/host/start');
+        $this->post("/g/{$this->game->code}/host/players", ['name' => 'Ann']);
+        $this->post("/g/{$this->game->code}/host/players", ['name' => 'Bob']);
+        $this->post("/g/{$this->game->code}/host/draw");
+        $this->post("/g/{$this->game->code}/host/start");
 
         $first = Player::where('number', 1)->first();
-        $this->post('/host/open', ['gift_name' => 'Mug'])->assertSessionHasNoErrors();
+        $this->post("/g/{$this->game->code}/host/open", ['gift_name' => 'Mug'])->assertSessionHasNoErrors();
         $this->assertSame($first->id, $this->gift('Mug')->holder_id);
 
-        $this->post('/host/steal/'.$this->gift('Mug')->id)->assertSessionHasNoErrors();
-        $this->post('/host/steal/'.$this->gift('Mug')->id)->assertSessionHasErrors('game');
+        $this->post("/g/{$this->game->code}/host/steal/".$this->gift('Mug')->id)->assertSessionHasNoErrors();
+        $this->post("/g/{$this->game->code}/host/steal/".$this->gift('Mug')->id)->assertSessionHasErrors('game');
 
-        $this->post('/host/undo')->assertSessionHas('status');
+        $this->post("/g/{$this->game->code}/host/undo")->assertSessionHas('status');
         $this->assertSame($first->id, $this->gift('Mug')->holder_id);
 
-        $this->get('/host')->assertOk()->assertSee('Steal for');
+        $this->get("/g/{$this->game->code}/host")->assertOk()->assertSee('Steal for');
     }
 }

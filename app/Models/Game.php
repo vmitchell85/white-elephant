@@ -6,16 +6,20 @@ use App\Events\GameUpdated;
 use Closure;
 use Database\Factories\GameFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\RouteKey;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The party's one White Elephant game and its rules.
+ * One party's White Elephant game and its rules. Many games share the server;
+ * guests reach one by its join code, and its host by its secret host key.
  *
  * The player whose turn it is is never stored: it is always the
  * lowest-numbered player without a gift. Players who have not had a turn yet
@@ -23,13 +27,27 @@ use Illuminate\Validation\ValidationException;
  * earlier player (the victim) without a gift, so the victim acts next and the
  * main order only moves on once someone opens a gift.
  */
-#[Fillable(['name', 'status', 'blocked_gift_id', 'steal_chain', 'show_word_cloud', 'show_numbers'])]
+#[Fillable(['name', 'code', 'host_key', 'status', 'blocked_gift_id', 'steal_chain', 'show_word_cloud', 'show_numbers'])]
+#[Hidden(['host_key'])]
+#[RouteKey('code')]
 class Game extends Model
 {
     /** @use HasFactory<GameFactory> */
     use HasFactory;
 
     public const MAX_STEALS = 3;
+
+    /**
+     * Letters and digits for join codes, without look-alikes (0/O, 1/I/L).
+     */
+    public const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+    public const CODE_LENGTH = 4;
+
+    /**
+     * Games are deleted this many days after they were created.
+     */
+    public const KEEP_DAYS = 7;
 
     public const SETUP = 'setup';
 
@@ -51,9 +69,60 @@ class Game extends Model
         ];
     }
 
-    public static function current(): self
+    /**
+     * Gifts point at players without cascading, so deleting a game removes
+     * them first; the database then removes its players and actions.
+     */
+    protected static function booted(): void
     {
-        return static::query()->first() ?? static::create(['name' => 'White Elephant', 'status' => self::SETUP, 'show_numbers' => false]);
+        static::deleting(fn (Game $game) => $game->gifts()->delete());
+    }
+
+    /**
+     * Start a new game with a fresh join code and host key, and clear out
+     * games old enough that their party is long over.
+     */
+    public static function host(string $name): self
+    {
+        static::where('created_at', '<', now()->subDays(self::KEEP_DAYS))->get()->each->delete();
+
+        return static::create([
+            'name' => $name,
+            'code' => static::newCode(),
+            'host_key' => Str::random(40),
+            'status' => self::SETUP,
+            'show_numbers' => false,
+        ]);
+    }
+
+    /**
+     * A join code no other game is using.
+     */
+    public static function newCode(): string
+    {
+        do {
+            $code = collect(range(1, self::CODE_LENGTH))
+                ->map(fn (): string => self::CODE_ALPHABET[random_int(0, strlen(self::CODE_ALPHABET) - 1)])
+                ->implode('');
+        } while (static::where('code', $code)->exists());
+
+        return $code;
+    }
+
+    /**
+     * The link that signs a browser in as this game's host.
+     */
+    public function hostUrl(): string
+    {
+        return route('host', ['game' => $this, 'key' => $this->host_key]);
+    }
+
+    /**
+     * The public Reverb channel that pings screens when this game changes.
+     */
+    public function broadcastChannel(): string
+    {
+        return "game.{$this->code}";
     }
 
     /**
@@ -458,7 +527,7 @@ class Game extends Model
 
     protected function broadcastChange(): void
     {
-        rescue(fn () => GameUpdated::dispatch($this->id));
+        rescue(fn () => GameUpdated::dispatch($this->broadcastChannel()));
     }
 
     protected function ensure(bool $condition, string $message): void
@@ -516,8 +585,10 @@ class Game extends Model
             'max_steals' => self::MAX_STEALS,
             'player_count' => $this->players()->count(),
             'number_vote' => $this->numberVote(),
-            'join_url' => route('join'),
-            'qr_url' => route('qr'),
+            'code' => $this->code,
+            'channel' => $this->broadcastChannel(),
+            'join_url' => route('join', $this),
+            'qr_url' => route('qr', $this),
             'reverb' => config('broadcasting.connections.reverb.client'),
         ];
     }

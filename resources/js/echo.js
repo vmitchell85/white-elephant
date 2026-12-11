@@ -20,10 +20,10 @@ window.Echo = new Echo({
 });
 
 /**
- * Run the callback whenever the game changes, and every 30 seconds as a
- * fallback in case the websocket drops.
+ * Run the callback whenever the game on this channel (`game.{code}`) changes,
+ * and every 30 seconds as a fallback in case the websocket drops.
  */
-window.onGameUpdated = (callback) => {
-    window.Echo.channel('game').listen('.game.updated', callback);
+window.onGameUpdated = (channel, callback) => {
+    window.Echo.channel(channel).listen('.game.updated', callback);
     setInterval(callback, 30000);
 };

@@ -7,7 +7,7 @@ use App\Models\Gift;
 use Illuminate\Database\Seeder;
 
 /**
- * Wipes the game and plays a 25-player game about halfway: 13 gifts opened,
+ * Starts a new 25-player game and plays it about halfway: 13 gifts opened,
  * several steals, one gift locked, and a steal chain in progress. Every move
  * goes through the game rules, so the action log and undo work as in a real
  * game. Run with `php artisan db:seed --class=HalfwaySeeder`.
@@ -26,7 +26,7 @@ class HalfwaySeeder extends Seeder
     {
         $this->call(LobbySeeder::class);
 
-        $game = Game::current();
+        $game = Game::latest('id')->first();
         $game->start();
 
         $gifts = self::GIFTS;

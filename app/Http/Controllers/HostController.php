@@ -15,30 +15,8 @@ use Illuminate\View\View;
  */
 class HostController extends Controller
 {
-    public function showLogin(): View
+    public function show(Game $game): View
     {
-        return view('host.login', ['configured' => filled(config('app.host_password'))]);
-    }
-
-    public function login(Request $request): RedirectResponse
-    {
-        $password = (string) config('app.host_password');
-        $given = (string) $request->input('password');
-
-        if ($password === '' || ! hash_equals($password, $given)) {
-            return back()->withErrors(['password' => 'That password is not right.']);
-        }
-
-        $request->session()->regenerate();
-        $request->session()->put('is_host', true);
-
-        return redirect()->route('host');
-    }
-
-    public function show(): View
-    {
-        $game = Game::current();
-
         return view('host.show', [
             'game' => $game,
             'current' => $game->currentPlayer(),
@@ -50,17 +28,16 @@ class HostController extends Controller
         ]);
     }
 
-    public function rename(Request $request): RedirectResponse
+    public function rename(Request $request, Game $game): RedirectResponse
     {
-        Game::current()->rename($request->validate(['name' => ['required', 'string', 'max:80']])['name']);
+        $game->rename($request->validate(['name' => ['required', 'string', 'max:80']])['name']);
 
         return back();
     }
 
-    public function addPlayer(Request $request): RedirectResponse
+    public function addPlayer(Request $request, Game $game): RedirectResponse
     {
         $name = $request->validate(['name' => ['required', 'string', 'max:40']])['name'];
-        $game = Game::current();
 
         if ($request->boolean('random_spot')) {
             $player = $game->insertPlayerRandomly($name);
@@ -73,95 +50,95 @@ class HostController extends Controller
         return back();
     }
 
-    public function renamePlayer(Request $request, Player $player): RedirectResponse
+    public function renamePlayer(Request $request, Game $game, Player $player): RedirectResponse
     {
-        Game::current()->renamePlayer($player, $request->validate(['name' => ['required', 'string', 'max:40']])['name']);
+        $game->renamePlayer($player, $request->validate(['name' => ['required', 'string', 'max:40']])['name']);
 
         return back();
     }
 
-    public function setNumber(Request $request, Player $player): RedirectResponse
+    public function setNumber(Request $request, Game $game, Player $player): RedirectResponse
     {
-        Game::current()->setNumber($player, (int) $request->validate(['number' => ['required', 'integer', 'min:1']])['number']);
+        $game->setNumber($player, (int) $request->validate(['number' => ['required', 'integer', 'min:1']])['number']);
 
         return back();
     }
 
-    public function removePlayer(Player $player): RedirectResponse
+    public function removePlayer(Game $game, Player $player): RedirectResponse
     {
-        Game::current()->removePlayer($player);
+        $game->removePlayer($player);
 
         return back();
     }
 
-    public function draw(): RedirectResponse
+    public function draw(Game $game): RedirectResponse
     {
-        Game::current()->drawNumbers();
+        $game->drawNumbers();
 
         return back();
     }
 
-    public function start(): RedirectResponse
+    public function start(Game $game): RedirectResponse
     {
-        Game::current()->start();
+        $game->start();
 
         return back();
     }
 
-    public function open(Request $request): RedirectResponse
+    public function open(Request $request, Game $game): RedirectResponse
     {
-        Game::current()->open($request->validate(['gift_name' => ['required', 'string', 'max:80']])['gift_name']);
+        $game->open($request->validate(['gift_name' => ['required', 'string', 'max:80']])['gift_name']);
 
         return back();
     }
 
-    public function steal(Gift $gift): RedirectResponse
+    public function steal(Game $game, Gift $gift): RedirectResponse
     {
-        Game::current()->steal($gift);
+        $game->steal($gift);
 
         return back();
     }
 
-    public function finalSwap(Request $request): RedirectResponse
+    public function finalSwap(Request $request, Game $game): RedirectResponse
     {
-        $giftId = $request->validate(['gift_id' => ['nullable', 'integer', 'exists:gifts,id']])['gift_id'] ?? null;
+        $giftId = $request->validate(['gift_id' => ['nullable', 'integer']])['gift_id'] ?? null;
 
-        Game::current()->finalSwap($giftId ? Gift::findOrFail($giftId) : null);
+        $game->finalSwap($giftId ? $game->gifts()->findOrFail($giftId) : null);
 
         return back();
     }
 
-    public function numbers(Request $request): RedirectResponse
+    public function numbers(Request $request, Game $game): RedirectResponse
     {
-        Game::current()->showNumbers($request->boolean('show'));
+        $game->showNumbers($request->boolean('show'));
 
         return back();
     }
 
-    public function wordCloud(Request $request): RedirectResponse
+    public function wordCloud(Request $request, Game $game): RedirectResponse
     {
-        Game::current()->showWordCloud($request->boolean('show'));
+        $game->showWordCloud($request->boolean('show'));
 
         return back();
     }
 
-    public function renameGift(Request $request, Gift $gift): RedirectResponse
+    public function renameGift(Request $request, Game $game, Gift $gift): RedirectResponse
     {
-        Game::current()->renameGift($gift, $request->validate(['name' => ['required', 'string', 'max:80']])['name']);
+        $game->renameGift($gift, $request->validate(['name' => ['required', 'string', 'max:80']])['name']);
 
         return back();
     }
 
-    public function reset(): RedirectResponse
+    public function reset(Game $game): RedirectResponse
     {
-        Game::current()->reset();
+        $game->reset();
 
         return back()->with('status', 'The game was reset. Everyone needs to join again.');
     }
 
-    public function undo(): RedirectResponse
+    public function undo(Game $game): RedirectResponse
     {
-        $action = Game::current()->undo();
+        $action = $game->undo();
 
         return back()->with('status', $action ? "Undid: {$action->description}" : 'Nothing to undo.');
     }
