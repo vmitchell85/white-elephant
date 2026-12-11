@@ -2,25 +2,32 @@
 
 @section('title', "You're in: {$player->name}")
 
-@section('content')
-@include('partials.snow')
-<main class="relative z-10 mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6 text-center">
-    <p class="text-stone-400">{{ $game->name }}</p>
-    <h1 class="text-3xl font-extrabold">Hi {{ $player->name }}!</h1>
+@php
+    $card = 'rounded-3xl border-5 border-pine-950 bg-cream p-5 text-left text-pine-950 shadow-pop-sm';
+    $heading = 'text-sm font-black uppercase tracking-widest';
+@endphp
 
-    <div class="rounded-2xl bg-red-700 p-6">
+@section('content')
+@include('partials.stage')
+<main class="relative z-10 mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 px-5 pb-10 pt-24 text-center">
+    <header>
+        <div class="inline-flex -rotate-3 items-center rounded-full bg-pine-950 px-4 py-2 text-sm font-black uppercase tracking-[0.14em] text-gold-400">{{ $game->name }}</div>
+        <h1 class="mt-4 font-display text-5xl leading-none text-snow text-shadow-[5px_5px_0_var(--color-pine-950)] text-stroke-4">Hi {{ $player->name }}!</h1>
+    </header>
+
+    <div class="-rotate-1 rounded-3xl border-5 border-pine-950 bg-cranberry-500 p-6 text-snow shadow-pop">
         @if (! $game->show_numbers)
-            <div class="text-3xl font-extrabold">You're in! 🎁</div>
-            <div class="mt-1 opacity-80">Keep this page open.</div>
+            <div class="font-display text-4xl">You're in! 🎁</div>
+            <div class="mt-1 font-medium">Keep this page open.</div>
         @elseif ($player->number)
-            <div class="text-sm uppercase tracking-wide opacity-80">Your number</div>
-            <div class="text-7xl font-extrabold" data-testid="number">#{{ $player->number }}</div>
+            <div class="{{ $heading }}">Your number</div>
+            <div class="font-display text-8xl leading-none text-shadow-[5px_5px_0_var(--color-pine-950)] text-stroke-4" data-testid="number">#{{ $player->number }}</div>
         @else
             <div class="text-lg font-semibold">Your number is drawn when the host starts. Keep this page open.</div>
         @endif
     </div>
 
-    <div class="rounded-2xl bg-[#0b1a13] p-6 text-xl" data-testid="turns">
+    <div class="{{ $card }} p-6 text-center text-xl font-medium" data-testid="turns">
         @if ($player->gift)
             You have the <b>{{ $player->gift->name }}</b>.
             @if ($player->gift->isLocked()) It's locked, so it's yours to keep! @endif
@@ -31,7 +38,7 @@
         @elseif ($turnsBefore === false || (! $game->show_numbers && ! ($game->status === \App\Models\Game::PLAYING && $turnsBefore === 0)))
             Hang tight.
         @elseif ($game->status === \App\Models\Game::PLAYING && $turnsBefore === 0)
-            <b class="text-yellow-300">It's your turn!</b> Open a wrapped gift or steal one.
+            <b class="font-black text-cranberry-600">It's your turn!</b> Open a wrapped gift or steal one.
         @elseif ($game->status === \App\Models\Game::SETUP)
             The game hasn't started yet. {{ $turnsBefore === 0 ? 'You go first!' : trans_choice(':count player goes|:count players go', $turnsBefore).' before you.' }}
         @else
@@ -41,32 +48,32 @@
 
     @if ($poll)
         @php($choice = $poll->choiceOf($player))
-        <section class="rounded-2xl bg-[#0b1a13] p-5 text-left ring-2 ring-yellow-400/60" data-testid="poll">
-            <div class="text-sm uppercase tracking-wide text-yellow-300">Question from the host</div>
-            <h2 class="mt-1 text-xl font-bold">{{ $poll->question }}</h2>
+        <section class="{{ $card }} bg-gold-300" data-testid="poll">
+            <div class="{{ $heading }}">Question from the host</div>
+            <h2 class="mt-1 font-display text-2xl leading-tight">{{ $poll->question }}</h2>
             <form method="POST" action="{{ route('vote') }}" class="mt-3 grid gap-2">
                 @csrf
                 @foreach ($poll->options as $index => $option)
                     <button name="choice" value="{{ $index }}" aria-pressed="{{ $choice === $index ? 'true' : 'false' }}"
-                            class="rounded-lg border px-4 py-3 text-left text-lg {{ $choice === $index ? 'border-yellow-400 bg-yellow-400/20 font-bold text-yellow-100' : 'border-white/20 bg-white/10 hover:bg-white/20' }}">
+                            class="rounded-2xl border-4 border-pine-950 px-4 py-3 text-left text-lg font-medium {{ $choice === $index ? 'bg-cranberry-500 font-bold text-snow' : 'bg-snow hover:bg-cream' }}">
                         {{ $choice === $index ? '✓ ' : '' }}{{ $option }}
                     </button>
                 @endforeach
             </form>
-            <p class="mt-2 text-sm text-stone-400">{{ $choice === null ? 'Tap an answer.' : 'Got it! Tap another answer to change it.' }}</p>
+            <p class="mt-2 text-sm font-medium">{{ $choice === null ? 'Tap an answer.' : 'Got it! Tap another answer to change it.' }}</p>
         </section>
     @endif
 
     @if ($current)
         @php($who = fn ($other) => ($game->show_numbers ? "#{$other->number} " : '').($other->id === $player->id ? 'You' : $other->name))
-        <section class="rounded-2xl bg-[#0b1a13] p-5 text-left" data-testid="queue">
-            <div class="text-sm uppercase tracking-wide text-stone-400">Now up</div>
-            <div class="text-2xl font-extrabold text-yellow-300">{{ $who($current) }}</div>
+        <section class="{{ $card }}" data-testid="queue">
+            <div class="{{ $heading }} text-cranberry-600">Now up</div>
+            <div class="font-display text-3xl">{{ $who($current) }}</div>
             @if ($upNext->isNotEmpty())
-                <div class="mt-4 text-sm uppercase tracking-wide text-stone-400">Up next</div>
-                <ol class="mt-1 space-y-1">
+                <div class="{{ $heading }} mt-4">Up next</div>
+                <ol class="mt-1 space-y-1 font-medium">
                     @foreach ($upNext as $next)
-                        <li class="{{ $next->id === $player->id ? 'font-bold text-yellow-200' : '' }}">{{ $who($next) }}</li>
+                        <li class="{{ $next->id === $player->id ? 'font-black text-cranberry-600' : '' }}">{{ $who($next) }}</li>
                     @endforeach
                 </ol>
             @endif
@@ -74,39 +81,39 @@
     @endif
 
     @if ($gifts->isNotEmpty() || $game->status !== \App\Models\Game::SETUP)
-        <section class="rounded-2xl bg-[#0b1a13] p-5 text-left" data-testid="gifts">
-            <h2 class="mb-3 flex items-baseline justify-between text-lg font-bold">
+        <section class="{{ $card }}" data-testid="gifts">
+            <h2 class="mb-2 flex items-baseline justify-between font-display text-2xl">
                 Gifts
-                <span class="text-sm font-normal text-stone-400">{{ $game->wrappedCount() }} still wrapped</span>
+                <span class="font-sans text-sm font-medium">{{ $game->wrappedCount() }} still wrapped</span>
             </h2>
-            <ul class="divide-y divide-white/10">
+            <ul class="divide-y-2 divide-dashed divide-pine-950/20">
                 @forelse ($gifts->sortBy(fn ($gift) => $gift->isLocked()) as $gift)
                     <li class="flex items-center gap-3 py-2 {{ $gift->isLocked() ? 'opacity-60' : '' }}">
                         <div class="min-w-0 flex-1">
                             <div class="font-semibold">{{ $gift->name }}</div>
-                            <div class="text-sm text-stone-400">
+                            <div class="text-sm">
                                 {{ $gift->holder_id === $player->id ? 'You' : $gift->holder?->name }}
                             </div>
                         </div>
                         @if ($gift->isLocked())
-                            <span class="rounded bg-yellow-400 px-2 py-0.5 text-xs font-bold text-black">LOCKED</span>
+                            <span class="rounded-full border-2 border-pine-950 bg-gold-400 px-2 py-0.5 text-xs font-black">LOCKED</span>
                         @else
-                            <span class="tracking-widest text-yellow-300" title="{{ $gift->steal_count }} of {{ \App\Models\Game::MAX_STEALS }} steals">{{ str_repeat('●', $gift->steal_count) }}{{ str_repeat('○', \App\Models\Game::MAX_STEALS - $gift->steal_count) }}</span>
+                            <span class="tracking-widest text-cranberry-500" title="{{ $gift->steal_count }} of {{ \App\Models\Game::MAX_STEALS }} steals">{{ str_repeat('●', $gift->steal_count) }}{{ str_repeat('○', \App\Models\Game::MAX_STEALS - $gift->steal_count) }}</span>
                         @endif
                     </li>
                 @empty
-                    <li class="py-2 text-stone-400">No gifts opened yet.</li>
+                    <li class="py-2">No gifts opened yet.</li>
                 @endforelse
             </ul>
         </section>
 
-        <section class="rounded-2xl bg-[#0b1a13] p-5 text-left" data-testid="history">
-            <h2 class="mb-3 text-lg font-bold">History</h2>
+        <section class="{{ $card }}" data-testid="history">
+            <h2 class="mb-2 font-display text-2xl">History</h2>
             <ol class="space-y-1.5 text-sm">
                 @forelse ($history as $line)
-                    <li class="{{ $loop->first ? 'font-semibold text-yellow-200' : 'text-stone-300' }}">{{ $line }}</li>
+                    <li class="{{ $loop->first ? 'font-bold text-cranberry-600' : 'font-medium' }}">{{ $line }}</li>
                 @empty
-                    <li class="text-stone-400">Nothing has happened yet.</li>
+                    <li>Nothing has happened yet.</li>
                 @endforelse
             </ol>
         </section>

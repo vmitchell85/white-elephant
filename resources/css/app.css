@@ -4,8 +4,19 @@
 @source '../../storage/framework/views/*.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Rubik', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+    /* Game-show headings. Lilita One has one weight, so headings set in it never need a bold class. */
+    --font-display: 'Lilita One', 'Rubik', ui-sans-serif, system-ui, sans-serif;
+
+    /* Guest pages: a bright holly-green stage, outlined in pine-950 ink with hard drop shadows. */
+    --color-holly-400: #1f8a4e;
+    --color-holly-500: #1d7a46;
+    --color-holly-600: #16683a;
+    --color-snow: #fffaf0;
+    --shadow-pop: 10px 10px 0 var(--color-pine-950);
+    --shadow-pop-sm: 5px 5px 0 var(--color-pine-950);
+    --shadow-press: 0 8px 0 var(--color-pine-950);
 
     /* Host console palette: evergreen surfaces with cranberry and gold accents. */
     --color-pine-950: #0b1611;
@@ -21,4 +32,17 @@
     --color-gold-300: #f2d595;
     --color-gold-400: #e4b65c;
     --color-gold-500: #cc9a3a;
+}
+
+/* Outlines text in pine-950 ink behind its fill, as on the guest pages' headings and buttons: text-stroke-6. */
+@utility text-stroke-* {
+    -webkit-text-stroke: calc(--value(integer) * 1px) var(--color-pine-950);
+    paint-order: stroke fill;
+}
+
+@layer base {
+    /* Never fake a bold: Rubik ships every weight we use, and Lilita One has only one. */
+    html {
+        font-synthesis-weight: none;
+    }
 }

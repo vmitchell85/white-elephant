@@ -26,7 +26,7 @@ class GameController extends Controller
         $game = Game::where('code', $code)->first();
 
         if (! $game) {
-            return back()->withInput()->withErrors(['code' => "There's no game with that code. Check the TV screen and try again."]);
+            return back()->withInput()->withErrors(['code' => "There's no game with that code. Check with your host and try again."]);
         }
 
         return redirect()->route('join', $game);

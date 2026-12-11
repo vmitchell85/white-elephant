@@ -20,11 +20,11 @@
     <header class="flex flex-wrap items-center gap-2 border-b border-pine-800 bg-pine-900 px-4 py-2">
         <form method="POST" action="{{ route('host.rename') }}" class="flex min-w-0 items-center gap-1">
             @csrf
-            <input name="name" value="{{ $game->name }}" class="w-64 min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-lg font-bold hover:border-pine-600 focus:border-gold-400 focus:outline-none" aria-label="Event name">
+            <input name="name" value="{{ $game->name }}" class="w-64 min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 font-display text-xl hover:border-pine-600 focus:border-gold-400 focus:outline-none" aria-label="Event name">
             <button class="rounded px-1.5 py-0.5 text-xs text-sage hover:bg-pine-700 hover:text-cream">Rename</button>
         </form>
         <span class="rounded bg-pine-700 px-2 py-0.5 text-xs uppercase tracking-wide text-sage" data-testid="status">{{ str_replace('_', ' ', $game->status) }}</span>
-        <span class="ml-2 font-mono text-xl font-extrabold tracking-[0.2em] text-gold-300" data-testid="code" title="Join code">{{ $game->code }}</span>
+        <span class="ml-2 font-display text-2xl tracking-[0.2em] text-gold-300" data-testid="code" title="Join code">{{ $game->code }}</span>
         <a href="{{ route('join') }}" target="_blank" class="text-sm text-sage underline decoration-pine-600 hover:text-cream">{{ preg_replace('#^https?://#', '', route('join')) }}</a>
         <button type="button" class="{{ $chip }}" data-host-link="{{ $game->hostUrl() }}" onclick="navigator.clipboard.writeText(this.dataset.hostLink); this.textContent = 'Copied host link'" title="Anyone with this link can run the game">Copy host link</button>
 
@@ -70,7 +70,7 @@
     <div class="grid min-h-0 flex-1 lg:grid-cols-[minmax(22rem,30rem)_1fr] lg:grid-rows-[auto_1fr]">
         <section class="border-pine-800 bg-pine-900 px-4 pb-2 pt-4 lg:col-start-1 lg:row-start-1 lg:border-r">
             @if ($game->status === Game::SETUP)
-                <h2 class="text-lg font-bold">Getting ready</h2>
+                <h2 class="font-display text-2xl">Getting ready</h2>
                 <p class="mt-1 text-sm text-sage">Add players here or have guests scan the QR code. Draw numbers when everyone is in, adjust any numbers by hand, then start.</p>
                 <div class="mt-3 flex flex-wrap gap-2">
                     <form method="POST" action="{{ route('host.draw') }}">@csrf<button class="{{ $primary }}">🎲 {{ $game->numbersDrawn() ? 'Redraw' : 'Draw' }} random numbers</button></form>
@@ -81,7 +81,7 @@
                 @endif
             @elseif ($game->status === Game::PLAYING && $current)
                 <div class="text-xs font-semibold uppercase tracking-wide text-cranberry-400">Now up</div>
-                <div class="text-4xl font-extrabold leading-tight" data-testid="current">{{ $current->label() }}</div>
+                <div class="font-display text-5xl leading-tight" data-testid="current">{{ $current->label() }}</div>
                 @if ($game->steal_chain)
                     <div class="mt-2 rounded-md bg-gold-400/15 px-3 py-2 text-sm text-gold-300 ring-1 ring-gold-400/40">
                         Steal in progress: {{ collect($game->steal_chain)->map(fn ($s) => "{$s['thief']} stole the {$s['gift']} from {$s['victim']}")->implode(' → ') }}
@@ -97,11 +97,11 @@
                 @endif
             @elseif ($game->status === Game::FINAL_SWAP)
                 <div class="text-xs font-semibold uppercase tracking-wide text-cranberry-400">Final swap</div>
-                <div class="text-4xl font-extrabold leading-tight">{{ $firstPlayer->label() }}</div>
+                <div class="font-display text-5xl leading-tight">{{ $firstPlayer->label() }}</div>
                 <p class="mt-1 text-sm">They hold the <b>{{ $firstPlayer->gift?->name }}</b>. They can swap with any unlocked gift, or keep it.</p>
                 <form method="POST" action="{{ route('host.final-swap') }}" class="mt-3">@csrf<button class="{{ $primary }}">Keep their gift and finish</button></form>
             @elseif ($game->status === Game::FINISHED)
-                <div class="text-2xl font-bold">🎉 Game over</div>
+                <div class="font-display text-3xl">🎉 Game over</div>
                 <p class="mt-1 text-sm text-sage">Undo if the last move was a mistake.</p>
             @endif
 
@@ -150,9 +150,9 @@
                 </details>
             </div>
 
-            <h2 class="flex items-baseline gap-3 text-lg font-bold">
+            <h2 class="flex items-baseline gap-3 font-display text-2xl">
                 Gifts
-                <span class="text-sm font-normal text-sage">{{ $gifts->count() }} opened · {{ $wrapped }} wrapped · {{ $locked->count() }} locked</span>
+                <span class="font-sans text-sm font-normal text-sage">{{ $gifts->count() }} opened · {{ $wrapped }} wrapped · {{ $locked->count() }} locked</span>
             </h2>
             @if ($gifts->isEmpty())
                 <p class="mt-2 text-sm text-sage">No gifts opened yet.</p>
