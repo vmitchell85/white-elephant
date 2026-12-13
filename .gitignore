@@ -29,3 +29,6 @@ Thumbs.db
 # Xcode
 xcuserdata/
 *.xcuserstate
+
+# Amp orbs
+/.amp/portals/

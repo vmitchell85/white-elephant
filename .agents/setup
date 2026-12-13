@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb to run, test, and serve the app: PHP and Composer,
+# PHP and Node dependencies, built assets, and a local SQLite database.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+step() { echo "==> $1 ($(date +%T))"; }
+
+php_packages=(php8.4-cli php8.4-sqlite3 php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-bcmath php8.4-intl php8.4-gd composer)
+missing=()
+for package in "${php_packages[@]}"; do
+    dpkg -s "$package" >/dev/null 2>&1 || missing+=("$package")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+    step "Installing ${missing[*]}"
+    sudo apt-get update -q
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "${missing[@]}"
+fi
+
+step "composer install"
+composer install --no-interaction --no-progress
+
+step "npm ci"
+npm ci --ignore-scripts --no-audit --no-fund
+
+step "npm run build"
+npm run build
+
+if [ ! -f .env ]; then
+    step "Writing .env for local SQLite"
+    cat > .env <<'EOF'
+APP_NAME="White Elephant"
+APP_ENV=local
+APP_KEY=
+APP_DEBUG=true
+APP_URL=http://localhost:8000
+
+DB_CONNECTION=sqlite
+
+SESSION_DRIVER=database
+CACHE_STORE=database
+QUEUE_CONNECTION=sync
+
+BROADCAST_CONNECTION=log
+EOF
+    php artisan key:generate --no-interaction
+fi
+
+[ -f database/database.sqlite ] || touch database/database.sqlite
+
+step "php artisan migrate"
+php artisan migrate --force --no-interaction
+
+step "Done"
