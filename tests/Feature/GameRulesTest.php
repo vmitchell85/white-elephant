@@ -230,7 +230,7 @@ class GameRulesTest extends TestCase
         $game->open('Mug');
         $game->steal($this->gift('Mug'));
 
-        $this->withSession(['hosted_games' => [$this->game->id]])->post("/g/{$this->game->code}/host/reset")->assertSessionHas('status');
+        $this->withCookie('host_key', $this->game->host_key)->post("/g/{$this->game->code}/host/reset")->assertSessionHas('status');
 
         $game->refresh();
         $this->assertSame(Game::SETUP, $game->status);
@@ -255,7 +255,7 @@ class GameRulesTest extends TestCase
 
     public function test_host_panel_runs_a_turn_end_to_end(): void
     {
-        $this->withSession(['hosted_games' => [$this->game->id]]);
+        $this->withCookie('host_key', $this->game->host_key);
 
         $this->post("/g/{$this->game->code}/host/players", ['name' => 'Ann']);
         $this->post("/g/{$this->game->code}/host/players", ['name' => 'Bob']);

@@ -81,7 +81,7 @@ class GuestAndDisplayTest extends TestCase
             ->assertJsonPath('join_url', "https://party.example/g/{$this->game->code}")
             ->assertJsonPath('banner', "Steal in progress: Cat stole the Mug from Ann → Ann's turn (can't take the Mug straight back)");
 
-        $this->withSession(['hosted_games' => [$this->game->id]])->post("/g/{$this->game->code}/host/word-cloud", ['show' => 1]);
+        $this->withCookie('host_key', $this->game->host_key)->post("/g/{$this->game->code}/host/word-cloud", ['show' => 1]);
         $this->getJson("/g/{$this->game->code}/api/state")->assertJsonPath('word_cloud', true)->assertJsonPath('current.name', 'Ann');
 
         $this->get("/g/{$this->game->code}/display")->assertOk();
@@ -102,7 +102,7 @@ class GuestAndDisplayTest extends TestCase
         $zoe = Player::where('name', 'Zoe')->first();
         $this->withCookie('guest_token', 'zoe-token')->get("/g/{$this->game->code}/me")->assertDontSee("#{$zoe->number}");
 
-        $this->withSession(['hosted_games' => [$this->game->id]])->get("/g/{$this->game->code}/host")->assertSee("#{$zoe->number}")
+        $this->withCookie('host_key', $this->game->host_key)->get("/g/{$this->game->code}/host")->assertSee("#{$zoe->number}")
             ->assertSee('<button role="switch" aria-checked="true"', false)->assertSee('Hide order');
 
         $this->post("/g/{$this->game->code}/host/numbers", ['show' => 1]);
@@ -144,7 +144,7 @@ class GuestAndDisplayTest extends TestCase
         $this->game->addPlayer('Ann', 'ann-token');
         $this->game->addPlayer('Bob', 'bob-token');
         $this->game->addPlayer('Cat', 'cat-token');
-        $this->withSession(['hosted_games' => [$this->game->id]]);
+        $this->withCookie('host_key', $this->game->host_key);
 
         $this->post("/g/{$code}/host/poll", ['question' => 'Best cookie?', 'options' => ['Sugar', '', '  Gingerbread ', 'Sugar', 'Shortbread']])->assertSessionHasNoErrors();
         $this->post("/g/{$code}/host/poll", ['question' => 'Only one?', 'options' => ['Yes', ' ']])->assertSessionHasErrors('game');
@@ -182,7 +182,7 @@ class GuestAndDisplayTest extends TestCase
         Player::all()->each(fn (Player $p) => $p->update(['number' => ['Ann' => 1, 'Bob' => 2, 'Cat' => 3, 'Dan' => 4, 'Eve' => 5][$p->name]]));
         $game->start();
         $code = $game->code;
-        $this->withSession(['hosted_games' => [$game->id]]);
+        $this->withCookie('host_key', $game->host_key);
 
         $this->getJson("/g/{$code}/api/state")->assertJsonCount(3, 'up_next')->assertJsonPath('up_next.2.name', 'Dan');
 

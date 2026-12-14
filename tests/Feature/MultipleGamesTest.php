@@ -27,11 +27,16 @@ class MultipleGamesTest extends TestCase
         $this->assertMatchesRegularExpression('/^[A-HJKMNP-Z2-9]{4}$/', $game->code);
         $response->assertRedirect($game->hostUrl());
 
-        $this->get($game->hostUrl())->assertRedirect("/g/{$game->code}/host");
+        $this->get($game->hostUrl())->assertRedirect("/g/{$game->code}/host")->assertCookie('host_key', $game->host_key);
+        $this->withCookie('host_key', $game->host_key);
         $this->get("/g/{$game->code}/host")->assertOk()->assertSee('Office party')->assertSee($game->code)->assertSee('Your game is ready!');
         $this->get("/g/{$otherGame->code}/host")->assertForbidden();
 
+        // Losing the session (it expired, or another tab restored an older one) doesn't lock the host out.
         $this->flushSession();
+        $this->get("/g/{$game->code}/host")->assertOk();
+
+        $this->withCookie('host_key', 'wrong');
         $this->get("/g/{$game->code}/host")->assertForbidden();
         $this->get("/g/{$game->code}/host?key=wrong")->assertForbidden();
         $this->post("/g/{$game->code}/host/players", ['name' => 'Ann'])->assertForbidden();
@@ -72,7 +77,7 @@ class MultipleGamesTest extends TestCase
         $this->withCookie('guest_token', $token)->get("/g/{$office->code}/me")->assertRedirect("/g/{$office->code}");
 
         // The office host can't act on the party's gifts or players.
-        $this->withSession(['hosted_games' => [$office->id]]);
+        $this->withCookie('host_key', $office->host_key);
         $this->post("/g/{$office->code}/host/steal/{$mug->id}")->assertNotFound();
         $this->delete("/g/{$office->code}/host/players/{$party->players()->first()->id}")->assertNotFound();
         $this->post("/g/{$office->code}/host/final-swap", ['gift_id' => $mug->id])->assertNotFound();
