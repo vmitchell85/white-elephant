@@ -171,6 +171,93 @@ class GuestAndDisplayTest extends TestCase
         $this->withCookie('guest_token', 'ann-token')->get("/g/{$code}/me")->assertDontSee('Best cookie?');
     }
 
+    public function test_guests_write_in_answers_and_answers_that_read_alike_count_together(): void
+    {
+        $code = $this->game->code;
+        $this->withCookie('host_key', $this->game->host_key);
+        $write = fn (string $token, array $input) => $this->withCookie('guest_token', $token)->post("/g/{$code}/vote", $input);
+        foreach (['ann', 'bob', 'cat', 'dan', 'eve', 'fay'] as $name) {
+            $this->game->addPlayer(ucfirst($name), "{$name}-token");
+        }
+
+        $this->post("/g/{$code}/host/poll", ['question' => 'Nothing to pick?', 'options' => []])->assertSessionHasErrors('game');
+        $this->post("/g/{$code}/host/poll", ['question' => 'Yes or no?', 'options' => ['Yes', 'No']]);
+        $write('ann-token', ['answer' => 'Maybe'])->assertSessionHasErrors('game');
+
+        $this->post("/g/{$code}/host/poll", ['question' => 'Best Christmas movie?', 'options' => ['Elf'], 'allows_write_in' => 1])->assertSessionHasNoErrors();
+        $write('ann-token', ['answer' => 'The Grinch'])->assertRedirect("/g/{$code}/me");
+        $write('bob-token', ['answer' => 'grinch!']);
+        $write('cat-token', ['answer' => 'Grinsh']);
+        $write('dan-token', ['answer' => ' elf ']);
+        $write('eve-token', ['answer' => 'Up']);
+        $write('fay-token', ['answer' => 'Us']);
+        $write('fay-token', ['choice' => 0]);
+        $write('eve-token', ['answer' => ''])->assertSessionHasErrors('answer');
+
+        // A typo and "The" still count for the Grinch, "elf" counts for the Elf option, and two-letter answers need to match exactly.
+        $this->post("/g/{$code}/host/poll/display", ['show' => 1]);
+        $this->getJson("/g/{$code}/api/state")->assertJsonPath('poll.results', [
+            ['label' => 'Elf', 'votes' => 2],
+            ['label' => 'The Grinch', 'votes' => 3],
+            ['label' => 'Up', 'votes' => 1],
+        ]);
+        $this->get("/g/{$code}/host")->assertSeeInOrder(['6 of 6 phones answered', 'Elf', '2 · 33%', 'The Grinch', '3 · 50%', 'Up', '1 · 17%']);
+        $this->withCookie('guest_token', 'bob-token')->get("/g/{$code}/me")->assertSeeInOrder(['Elf', '✓ The Grinch', 'Up', 'Or write your own']);
+
+        // Past six groups of written-in answers, the least popular fold into one row.
+        $this->game->ask('Favorite cookie?', [], true);
+        foreach (['ann' => 'Sugar', 'bob' => 'sugar', 'cat' => 'Oatmeal', 'dan' => 'Ginger', 'eve' => 'Lemon', 'fay' => 'Mint'] as $name => $answer) {
+            $write("{$name}-token", ['answer' => $answer]);
+        }
+        foreach (['Gus' => 'Fudge', 'Hal' => 'Toffee'] as $name => $answer) {
+            $this->game->writeIn($this->game->addPlayer($name), $answer);
+        }
+        $this->assertSame([
+            ['label' => 'Sugar', 'votes' => 2],
+            ['label' => 'Oatmeal', 'votes' => 1],
+            ['label' => 'Ginger', 'votes' => 1],
+            ['label' => 'Lemon', 'votes' => 1],
+            ['label' => 'Mint', 'votes' => 1],
+            ['label' => '2 other answers', 'votes' => 2],
+        ], $this->game->refresh()->poll->results());
+    }
+
+    public function test_the_host_renames_combines_splits_and_removes_written_in_answers(): void
+    {
+        $code = $this->game->code;
+        $this->withCookie('host_key', $this->game->host_key);
+        $game = $this->game;
+        $game->ask('Best Christmas movie?', ['Elf'], true);
+        $answers = ['Ann' => 'Home Alone', 'Bob' => 'home alone 2', 'Cat' => 'Grinch', 'Dan' => 'The Grinch', 'Eve' => 'Christmas Vacation', 'Fay' => 'Xmas Vacation', 'Gus' => 'Elf movie', 'Hal' => 'Something rude'];
+        foreach ($answers as $name => $answer) {
+            $game->writeIn($game->addPlayer($name), $answer);
+        }
+        $votes = fn (string ...$names): array => $game->poll->votes()->whereIn('player_id', $game->players()->whereIn('name', $names)->pluck('id'))->pluck('id')->all();
+
+        $this->get("/g/{$code}/host/poll/answers")->assertOk()->assertSeeInOrder(['Home Alone', '2 guests', 'Ann', 'Bob', 'wrote “home alone 2”']);
+
+        $this->patch("/g/{$code}/host/poll/answers", ['votes' => $votes('Bob'), 'answer' => 'Home Alone 2'])->assertSessionHasNoErrors();
+        $this->patch("/g/{$code}/host/poll/answers", ['votes' => $votes('Fay'), 'answer' => 'Christmas Vacation']);
+        $this->patch("/g/{$code}/host/poll/answers", ['votes' => $votes('Cat', 'Dan'), 'answer' => 'How the Grinch Stole Christmas']);
+        $this->patch("/g/{$code}/host/poll/answers", ['votes' => $votes('Gus'), 'answer' => 'elf']);
+        $this->delete("/g/{$code}/host/poll/answers", ['votes' => $votes('Hal')]);
+
+        // After the edits, "home alone" joins Home Alone rather than the split-off sequel, and a typo still joins Christmas Vacation.
+        $game->writeIn($game->addPlayer('Ivy'), 'home alone');
+        $game->writeIn($game->addPlayer('Jay'), 'Christmas Vacaton');
+
+        $this->assertSame([
+            ['label' => 'Elf', 'votes' => 1],
+            ['label' => 'Christmas Vacation', 'votes' => 3],
+            ['label' => 'Home Alone', 'votes' => 2],
+            ['label' => 'How the Grinch Stole Christmas', 'votes' => 2],
+            ['label' => 'Home Alone 2', 'votes' => 1],
+        ], $game->refresh()->poll->results());
+        $this->assertNull($game->poll->voteOf($game->players()->where('name', 'Hal')->first()));
+
+        $this->withCookie('host_key', '')->get("/g/{$code}/host/poll/answers")->assertForbidden();
+    }
+
     public function test_the_host_settings_rename_the_game_and_choose_what_up_next_lists(): void
     {
         $game = $this->game;

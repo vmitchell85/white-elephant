@@ -128,16 +128,21 @@
                             <input type="hidden" name="show" value="{{ $poll->show_on_display ? 0 : 1 }}">
                             @include('host._switch', ['on' => $poll->show_on_display, 'label' => 'Show results on TV'])
                         </form>
+                        @if ($poll->allows_write_in)
+                            <a href="{{ route('host.poll.answers') }}" class="rounded px-2 py-1 text-sm text-gold-300 hover:bg-gold-400/15">Edit answers</a>
+                        @endif
                         <form method="POST" action="{{ route('host.poll.destroy') }}">@csrf @method('DELETE')<button class="rounded px-2 py-1 text-sm text-cranberry-400 hover:bg-cranberry-500/15">Remove</button></form>
                     </div>
                     <ul class="mt-2 grid gap-1">
-                        @foreach ($results as $result)
+                        @forelse ($results as $result)
                             <li class="grid grid-cols-[minmax(6rem,14rem)_1fr_3.5rem] items-center gap-3 text-sm">
                                 <span class="truncate">{{ $result['label'] }}</span>
                                 <span class="h-2.5 overflow-hidden rounded-full bg-pine-800"><span class="block h-full rounded-full bg-gold-400 transition-all" style="width: {{ $answered ? round($result['votes'] / $answered * 100) : 0 }}%"></span></span>
                                 <span class="text-right tabular-nums text-sage">{{ $result['votes'] }}{{ $answered ? ' · '.round($result['votes'] / $answered * 100).'%' : '' }}</span>
                             </li>
-                        @endforeach
+                        @empty
+                            <li class="text-sm text-sage">Guests' answers show up here as they send them.</li>
+                        @endforelse
                     </ul>
                 @endif
                 <div class="flex items-center gap-3 {{ $poll ? 'mt-3' : '' }}">

@@ -1,4 +1,4 @@
-{{-- The "Ask a question" dialog: the question, then answers added one at a time. Uses the host panel's $modal, $label, $field, $chunky, $gold, $red, and $poll. --}}
+{{-- The "Ask a question" dialog: the question, answers added one at a time, and whether guests may write in their own. Uses the host panel's $modal, $label, $field, $chunky, $gold, $red, and $poll. --}}
 <dialog id="ask-question" class="{{ $modal }}">
     <form method="POST" action="{{ route('host.poll.store') }}">
         @csrf
@@ -14,7 +14,11 @@
             <input maxlength="60" placeholder="Type another answer" class="{{ $field }} min-w-0 flex-1" aria-label="New answer" data-new-answer>
             <button type="button" class="{{ $chunky }} {{ $gold }} whitespace-nowrap py-1" data-add-answer>+ Add</button>
         </div>
-        <p class="mt-2 text-xs font-medium">2 to 6 answers. Guests answer on their phones, and results stay off the TV until you show them.@if ($poll) Asking replaces the current question.@endif</p>
+        <label class="mt-3 flex items-center gap-2 font-semibold">
+            <input type="checkbox" name="allows_write_in" value="1" @checked(old('allows_write_in')) class="size-5 accent-cranberry-500" data-write-in>
+            Let guests write in their own answer
+        </label>
+        <p class="mt-2 text-xs font-medium">2 to 6 answers, or none when guests write in their own. Answers that read alike count together. Results stay off the TV until you show them.@if ($poll) Asking replaces the current question.@endif</p>
 
         <div class="mt-5 flex justify-end gap-2">
             <button type="button" class="rounded-xl px-4 py-1.5 font-semibold hover:bg-pine-950/10" onclick="this.closest('dialog').close()">Cancel</button>
@@ -69,12 +73,12 @@
         refresh();
     });
 
-    // An answer still in the box counts, and a question needs at least two.
+    // An answer still in the box counts, and a question needs at least two unless guests write in their own.
     form.addEventListener('submit', (event) => {
         if (newAnswer.value.trim()) addTyped();
-        if (list.children.length < 2) {
+        if (list.children.length < 2 && !dialog.querySelector('[data-write-in]').checked) {
             event.preventDefault();
-            newAnswer.setCustomValidity('Add at least two answers.');
+            newAnswer.setCustomValidity('Add at least two answers, or let guests write in their own.');
             newAnswer.reportValidity();
         }
     });

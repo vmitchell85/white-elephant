@@ -67,14 +67,14 @@ class AdminMcpServer extends McpServer
                 ->include('game', 'games'),
 
             Resource::for(Poll::class)
-                ->columns('id', 'game_id', 'question', 'options', 'show_on_display', 'created_at', 'updated_at')
+                ->columns('id', 'game_id', 'question', 'options', 'allows_write_in', 'show_on_display', 'created_at', 'updated_at')
                 ->filter('game_id', Filter::Exact)
                 ->sorts('id', 'created_at')
                 ->include('game', 'games')
                 ->include('votes', 'poll_votes'),
 
             Resource::for(PollVote::class)
-                ->columns('id', 'poll_id', 'player_id', 'choice', 'created_at', 'updated_at')
+                ->columns('id', 'poll_id', 'player_id', 'choice', 'answer', 'counts_as', 'created_at', 'updated_at')
                 ->filter('poll_id', Filter::Exact)
                 ->filter('player_id', Filter::Exact)
                 ->sorts('id', 'created_at'),

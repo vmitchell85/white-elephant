@@ -47,20 +47,43 @@
     </div>
 
     @if ($poll)
-        @php($choice = $poll->choiceOf($player))
+        @php($vote = $poll->voteOf($player))
+        @php($writeIns = $poll->allows_write_in ? $poll->writeInGroups() : collect())
+        @php($answers = [
+            ...collect($poll->options)->map(fn ($option, $index) => ['label' => $option, 'field' => 'choice', 'value' => $index, 'mine' => $vote?->choice === $index]),
+            ...$writeIns->map(fn ($group) => ['label' => $group['label'], 'field' => 'answer', 'value' => $group['label'], 'mine' => $group['votes']->contains('id', $vote?->id)]),
+        ])
         <section class="{{ $card }} bg-gold-300" data-testid="poll">
             <div class="{{ $heading }}">Question from the host</div>
             <h2 class="mt-1 font-display text-2xl leading-tight">{{ $poll->question }}</h2>
-            <form method="POST" action="{{ route('vote') }}" class="mt-3 grid gap-2">
-                @csrf
-                @foreach ($poll->options as $index => $option)
-                    <button name="choice" value="{{ $index }}" aria-pressed="{{ $choice === $index ? 'true' : 'false' }}"
-                            class="rounded-2xl border-4 border-pine-950 px-4 py-3 text-left text-lg font-medium {{ $choice === $index ? 'bg-cranberry-500 font-bold text-snow' : 'bg-snow hover:bg-cream' }}">
-                        {{ $choice === $index ? '✓ ' : '' }}{{ $option }}
-                    </button>
-                @endforeach
-            </form>
-            <p class="mt-2 text-sm font-medium">{{ $choice === null ? 'Tap an answer.' : 'Got it! Tap another answer to change it.' }}</p>
+            @if ($answers)
+                <form method="POST" action="{{ route('vote') }}" class="mt-3 grid gap-2">
+                    @csrf
+                    @foreach ($answers as $answer)
+                        <button name="{{ $answer['field'] }}" value="{{ $answer['value'] }}" aria-pressed="{{ $answer['mine'] ? 'true' : 'false' }}"
+                                class="rounded-2xl border-4 border-pine-950 px-4 py-3 text-left text-lg font-medium {{ $answer['mine'] ? 'bg-cranberry-500 font-bold text-snow' : 'bg-snow hover:bg-cream' }}">
+                            {{ $answer['mine'] ? '✓ ' : '' }}{{ $answer['label'] }}
+                        </button>
+                    @endforeach
+                </form>
+            @endif
+            @if ($poll->allows_write_in)
+                <form method="POST" action="{{ route('vote') }}" class="mt-3 flex gap-2">
+                    @csrf
+                    <input name="answer" required maxlength="60" placeholder="{{ $answers ? 'Or write your own' : 'Type your answer' }}" aria-label="Your answer"
+                           class="min-w-0 flex-1 rounded-2xl border-4 border-dashed border-pine-950 bg-snow/60 px-4 py-3 text-lg font-medium placeholder:text-pine-950/50 focus:border-solid focus:bg-snow focus:outline-none">
+                    <button class="rounded-2xl border-4 border-pine-950 bg-pine-950 px-4 font-bold text-gold-300">Send</button>
+                </form>
+            @endif
+            <p class="mt-2 text-sm font-medium">
+                @if ($vote)
+                    Got it! Tap another answer to change it.
+                @elseif ($answers)
+                    Tap an answer{{ $poll->allows_write_in ? ', or write your own' : '' }}.
+                @else
+                    Type an answer and send it.
+                @endif
+            </p>
         </section>
     @endif
 
@@ -122,5 +145,9 @@
 @endsection
 
 @push('scripts')
-<script type="module">window.onGameUpdated(@json($game->broadcastChannel()), () => location.reload());</script>
+{{-- Refresh on every change, except while a written-in answer waits unsent, so the guest doesn't lose it. Sending reloads the page anyway. --}}
+<script type="module">
+    const unsent = () => [...document.querySelectorAll('input[name=answer]')].some((input) => input.value !== input.defaultValue);
+    window.onGameUpdated(@json($game->broadcastChannel()), () => unsent() || location.reload());
+</script>
 @endpush

@@ -123,18 +123,57 @@ class HostController extends Controller
     }
 
     /**
-     * Ask guests a question. Blank and repeated answers are dropped, and up to six are kept.
+     * Ask guests a question, optionally letting them write in their own answer.
+     * Blank and repeated answers are dropped, and up to six are kept.
      */
     public function ask(Request $request, Game $game): RedirectResponse
     {
         $input = $request->validate([
             'question' => ['required', 'string', 'max:120'],
-            'options' => ['required', 'array', 'max:20'],
+            'options' => ['array', 'max:20'],
             'options.*' => ['nullable', 'string', 'max:200'],
+            'allows_write_in' => ['boolean'],
         ]);
-        $options = collect($input['options'])->map(fn (?string $option): string => (string) $option)->map(fn (string $option): string => Str::limit(trim($option), 60, ''))->filter()->unique()->take(6)->values()->all();
+        $options = collect($input['options'] ?? [])->map(fn (?string $option): string => (string) $option)->map(fn (string $option): string => Str::limit(trim($option), 60, ''))->filter()->unique()->take(6)->values()->all();
 
-        $game->ask($input['question'], $options);
+        $game->ask($input['question'], $options, $request->boolean('allows_write_in'));
+
+        return back();
+    }
+
+    /**
+     * The page for renaming, combining, splitting, and removing written-in answers.
+     */
+    public function answers(Game $game): View|RedirectResponse
+    {
+        $poll = $game->poll;
+
+        if (! $poll?->allows_write_in) {
+            return redirect()->route('host');
+        }
+
+        return view('host.answers', ['game' => $game, 'poll' => $poll, 'groups' => $poll->writeInGroups()]);
+    }
+
+    /**
+     * Make written-in answers count as the answer the host typed.
+     */
+    public function editAnswers(Request $request, Game $game): RedirectResponse
+    {
+        $input = $request->validate([
+            'votes' => ['required', 'array'],
+            'votes.*' => ['integer'],
+            'answer' => ['required', 'string', 'max:60'],
+        ]);
+
+        $game->editAnswers($input['votes'], $input['answer']);
+
+        return back();
+    }
+
+    public function removeAnswers(Request $request, Game $game): RedirectResponse
+    {
+        $game->removeAnswers($request->validate(['votes' => ['required', 'array'], 'votes.*' => ['integer']])['votes']);
 
         return back();
     }

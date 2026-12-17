@@ -192,18 +192,19 @@ class Game extends Model
 
     /**
      * Ask the room a new question. It replaces any earlier one, and its
-     * results stay off the TV until the host shows them.
+     * results stay off the TV until the host shows them. A question that
+     * lets guests write in an answer needs no options.
      *
      * @param  array<int, string>  $options
      */
-    public function ask(string $question, array $options): Poll
+    public function ask(string $question, array $options, bool $allowsWriteIn = false): Poll
     {
-        $this->ensure(count($options) >= 2, 'Give at least two answers.');
+        $this->ensure($allowsWriteIn || count($options) >= 2, 'Give at least two answers, or let guests write in their own.');
 
-        $poll = DB::transaction(function () use ($question, $options) {
+        $poll = DB::transaction(function () use ($question, $options, $allowsWriteIn) {
             $this->polls()->delete();
 
-            return $this->polls()->create(['question' => $question, 'options' => array_values($options)]);
+            return $this->polls()->create(['question' => $question, 'options' => array_values($options), 'allows_write_in' => $allowsWriteIn]);
         });
 
         $this->broadcastChange();
@@ -220,7 +221,60 @@ class Game extends Model
         $this->ensure($poll !== null, 'There is no question to answer right now.');
         $this->ensure(array_key_exists($choice, $poll->options), 'Pick one of the answers.');
 
-        $poll->votes()->updateOrCreate(['player_id' => $player->id], ['choice' => $choice]);
+        $poll->votes()->updateOrCreate(['player_id' => $player->id], ['choice' => $choice, 'answer' => null, 'counts_as' => null]);
+        $this->broadcastChange();
+    }
+
+    /**
+     * Record an answer a guest typed, replacing any earlier answer. One that
+     * reads like an option counts as picking that option.
+     */
+    public function writeIn(Player $player, string $answer): void
+    {
+        $poll = $this->poll;
+        $this->ensure($poll !== null, 'There is no question to answer right now.');
+        $this->ensure($poll->allows_write_in, 'Pick one of the answers.');
+
+        $choice = $poll->optionMatching($answer);
+        $poll->votes()->updateOrCreate(['player_id' => $player->id], ['choice' => $choice, 'answer' => $choice === null ? $answer : null, 'counts_as' => null]);
+        $this->broadcastChange();
+    }
+
+    /**
+     * Make these written-in answers count as the host's answer: a new name
+     * for a group, the name of another group to combine them with, or an
+     * option's name to count them for that option. Every other written-in
+     * answer is first pinned to the group it is in now, so the edit can split
+     * a group without the rest moving.
+     *
+     * @param  array<int, int>  $voteIds
+     */
+    public function editAnswers(array $voteIds, string $answer): void
+    {
+        $poll = $this->poll;
+        $this->ensure($poll !== null, 'There is no question right now.');
+
+        DB::transaction(function () use ($poll, $voteIds, $answer) {
+            foreach ($poll->writeInGroups() as $group) {
+                $poll->votes()->whereIn('id', $group['votes']->pluck('id'))->update(['counts_as' => $group['label']]);
+            }
+
+            $choice = $poll->optionMatching($answer);
+            $poll->votes()->whereNull('choice')->whereIn('id', $voteIds)
+                ->update($choice === null ? ['counts_as' => $answer] : ['choice' => $choice, 'counts_as' => null]);
+        });
+
+        $this->broadcastChange();
+    }
+
+    /**
+     * Throw out written-in answers, such as ones not fit for the TV. Those guests can answer again.
+     *
+     * @param  array<int, int>  $voteIds
+     */
+    public function removeAnswers(array $voteIds): void
+    {
+        $this->poll?->votes()->whereNull('choice')->whereIn('id', $voteIds)->delete();
         $this->broadcastChange();
     }
 

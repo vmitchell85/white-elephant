@@ -66,7 +66,7 @@ class GuestController extends Controller
     }
 
     /**
-     * Answer the host's current question.
+     * Answer the host's current question, by picking an option or writing in an answer.
      */
     public function vote(Request $request, Game $game): RedirectResponse
     {
@@ -76,7 +76,16 @@ class GuestController extends Controller
             return redirect()->route('join');
         }
 
-        $game->vote($player, (int) $request->validate(['choice' => ['required', 'integer', 'min:0']])['choice']);
+        $input = $request->validate([
+            'choice' => ['required_without:answer', 'integer', 'min:0'],
+            'answer' => ['required_without:choice', 'string', 'max:60'],
+        ]);
+
+        if (isset($input['answer'])) {
+            $game->writeIn($player, $input['answer']);
+        } else {
+            $game->vote($player, (int) $input['choice']);
+        }
 
         return redirect()->route('me');
     }

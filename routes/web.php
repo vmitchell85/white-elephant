@@ -43,5 +43,8 @@ Route::prefix('g/{game}')->middleware(UseGameInUrls::class)->scopeBindings()->gr
         Route::post('/poll', 'ask')->name('.poll.store');
         Route::post('/poll/display', 'showPollResults')->name('.poll.display');
         Route::delete('/poll', 'removePoll')->name('.poll.destroy');
+        Route::get('/poll/answers', 'answers')->name('.poll.answers');
+        Route::patch('/poll/answers', 'editAnswers')->name('.poll.answers.update');
+        Route::delete('/poll/answers', 'removeAnswers')->name('.poll.answers.destroy');
     });
 });
