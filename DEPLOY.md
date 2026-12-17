@@ -113,7 +113,7 @@ You do **not** need to expose port 8080, add a second domain, or add custom Trae
 | Host actions are slow or error with `cURL error 7` / connection refused to `127.0.0.1:8080` | Reverb isn't running. Check the logs for why it exited (often a missing `REVERB_APP_KEY`/`SECRET`). Actions still save; screens catch up on their 30-second refresh. |
 | Container exits right away with `APP_KEY is not usable` | The key is missing at runtime or has the wrong length. Regenerate it with `echo "base64:$(openssl rand -base64 32)"`. |
 | Site is up but pages return 500; logs repeat `Migrations failed` or `SQLSTATE[HY000] [2002]` | The app can't reach MySQL. Use the database's internal host from step 1 and check that both resources are on the same Coolify server and network. |
-| Works on the laptop, not on the Apple TV | The TV app's server address or game code is wrong. Press **Play/Pause** on the remote and enter `https://we.krakero.dev` and the code from the host panel. |
+| Works on the laptop, not on the Apple TV | The TV app's game code is wrong. Press **Play/Pause** on the remote and enter the code from the host panel. |
 | A host lost their host link | Run `php artisan games:host-links` in the container's terminal. It lists every game's code and host link. |
 
 ## Running the party
@@ -140,10 +140,10 @@ The app is in `tvos/`, a SwiftUI project for tvOS 17+ with no dependencies.
 
 1. Open `tvos/WhiteElephantTV.xcodeproj` in Xcode.
 2. Under **Signing & Capabilities**, choose your team. Change the bundle ID (`com.vmitchell85.WhiteElephantTV`) if Xcode asks.
-3. The `SERVER_URL` build setting defaults to `https://we.krakero.dev`. Change it if the domain changes, or change it on the TV.
+3. The `SERVER_URL` build setting defaults to `https://we.krakero.dev`. Change it if the domain changes; the TV has no setting for it.
 4. Pair the Apple TV with Xcode (**Window → Devices and Simulators**; on the TV, **Settings → Remotes and Devices → Remote App and Devices**). Then choose it as the run destination and press Run.
 
-On first launch, enter the game code from the host panel. Press **Play/Pause** on the remote to change the server address or switch to another game. The app listens to Reverb on the same `wss://we.krakero.dev/app/...` address as the web display, and reloads `/g/{code}/api/state` every 30 seconds as a fallback.
+On first launch, enter the game code from the host panel. Press **Play/Pause** on the remote to switch to another game. The app listens to Reverb on the same `wss://we.krakero.dev/app/...` address as the web display, and reloads `/g/{code}/api/state` every 30 seconds as a fallback.
 
 If you can't install the app in time, open the game's TV display (`https://we.krakero.dev/g/{code}/display`) in any browser on the TV (or AirPlay a laptop's browser). It has the same layout.
 

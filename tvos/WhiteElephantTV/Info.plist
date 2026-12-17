@@ -25,6 +25,10 @@
 	</dict>
 	<key>ServerURL</key>
 	<string>$(SERVER_URL)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>LilitaOne-Regular.ttf</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 </dict>

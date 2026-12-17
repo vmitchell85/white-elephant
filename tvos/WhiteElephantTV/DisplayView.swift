@@ -3,11 +3,11 @@ import SwiftUI
 
 /// The TV screen, matching the web /display page ("gift cards" layout): a
 /// "Now up" header, the steal-chain banner, a grid of the opened gifts still
-/// in play, and a sidebar with the host's question (when shown), the next
-/// three players, the join QR code, and the locked gifts.
+/// in play, and a sidebar with the host's question (when shown), who's up
+/// next (when the host shows it), the join QR code, and the locked gifts.
 ///
-/// When the host turns on the word cloud, it fills the whole screen. Snow
-/// falls behind everything.
+/// When the host turns on the word cloud, it fills the whole screen. It all
+/// sits on the web's game-show stage: a sunburst, lights, and snow.
 ///
 /// It uses the whole screen, ignoring tvOS's safe-area margins, and sizes the
 /// gift tiles and their text to fill whatever room the grid has left.
@@ -15,47 +15,45 @@ struct DisplayView: View {
     let store: GameStore
     var onSettings: () -> Void
 
-    private static let red = Color(red: 0.725, green: 0.110, blue: 0.110)
-    private static let yellow = Color(red: 0.980, green: 0.800, blue: 0.082)
-    private static let cardGreen = Color(red: 0.114, green: 0.231, blue: 0.173)
-
     /// Gap between the screen edge, the columns, and the cards.
     private static let edge: CGFloat = 28
-    private static let gap: CGFloat = 16
+    private static let gap: CGFloat = 20
+    /// Room at the top for the string of lights.
+    private static let top = StageView.lightsHeight + 20
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.059, green: 0.165, blue: 0.114), Color(red: 0.039, green: 0.078, blue: 0.063)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            SnowView()
+            StageView()
 
-            if let state = store.state {
-                if state.wordCloud {
-                    // Word cloud mode: the cloud fills the screen and everything else hides.
-                    GeometryReader { area in
-                        WordCloudView(gifts: state.gifts.filter { !$0.locked }, size: area.size)
-                    }
-                    .padding(Self.edge)
-                } else if state.status == "setup" {
-                    lobby(state).padding(Self.edge)
-                } else {
-                    GeometryReader { screen in
-                        HStack(alignment: .top, spacing: Self.edge) {
-                            main(state)
-                            sidebar(state).frame(width: screen.size.width * 0.25)
+            Group {
+                if let state = store.state {
+                    if state.wordCloud {
+                        // Word cloud mode: the cloud fills the screen and everything else hides.
+                        GeometryReader { area in
+                            WordCloudView(gifts: state.gifts.filter { !$0.locked }, size: area.size)
                         }
-                        .padding(Self.edge)
+                    } else if state.status == "setup" {
+                        lobby(state)
+                    } else {
+                        GeometryReader { screen in
+                            HStack(alignment: .top, spacing: Self.edge) {
+                                main(state)
+                                sidebar(state).frame(width: screen.size.width * 0.25)
+                            }
+                        }
                     }
-                }
-            } else {
-                VStack(spacing: 20) {
-                    ProgressView()
-                    Text(store.error ?? "Connecting to \(store.serverURL.host() ?? "")…").foregroundStyle(.secondary)
+                } else {
+                    VStack(spacing: 20) {
+                        ProgressView()
+                        Text(store.error ?? "Connecting to \(store.serverURL.host() ?? "")…").font(.system(size: 32, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .padding(.horizontal, Self.edge + 14).padding(.top, Self.top).padding(.bottom, Self.edge + 10)
         }
         .ignoresSafeArea()
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.snow)
         .focusable()
         .onPlayPauseCommand(perform: onSettings)
         .animation(.easeInOut(duration: 0.3), value: store.state)
@@ -69,19 +67,19 @@ struct DisplayView: View {
             HStack(spacing: 80) {
                 QRCodeView(text: state.joinUrl)
                     .padding(24)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 24))
+                    .inkCard(.white, radius: 30, border: 7, shadow: 15)
                     .frame(width: area.size.height * 0.85, height: area.size.height * 0.85)
                 VStack(spacing: 12) {
-                    Text(state.name).font(.system(size: 80, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.5).multilineTextAlignment(.center)
-                    Text("Scan to join").font(.system(size: 44)).opacity(0.85)
-                    Text(joinText(state)).font(.system(size: 30)).opacity(0.6).lineLimit(1).minimumScaleFactor(0.5)
-                    Text("\(state.playerCount)").font(.system(size: 220, weight: .heavy)).foregroundStyle(Self.yellow).contentTransition(.numericText())
-                    Text(state.playerCount == 1 ? "person has joined" : "people have joined").font(.system(size: 44, weight: .bold))
+                    InkText(state.name, font: .display(96), stroke: 5, shadow: 6).lineLimit(2).minimumScaleFactor(0.5).multilineTextAlignment(.center)
+                    Text("Scan to join").font(.system(size: 48, weight: .bold))
+                    Text(joinText(state)).font(.system(size: 32, weight: .medium)).lineLimit(1).minimumScaleFactor(0.5)
+                    InkText("\(state.playerCount)", font: .display(220), color: .gold, stroke: 12, shadow: 14).contentTransition(.numericText())
+                    Text(state.playerCount == 1 ? "person has joined" : "people have joined").font(.system(size: 48, weight: .bold))
                     if let poll = state.poll {
-                        pollView(poll, size: 34).frame(width: 640).padding(.top, 24)
+                        pollView(poll, size: 34).padding(28).frame(width: 680).inkCard().padding(.top, 24)
                     }
                     if !store.isLive {
-                        Text("Reconnecting…").font(.system(size: 22)).foregroundStyle(Self.yellow)
+                        Text("Reconnecting…").font(.system(size: 24, weight: .semibold)).foregroundStyle(Color.gold)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -94,24 +92,25 @@ struct DisplayView: View {
     private func pollView(_ poll: GameState.Poll, size: CGFloat) -> some View {
         let total = poll.results.reduce(0) { $0 + $1.votes }
         return VStack(alignment: .leading, spacing: size * 0.35) {
-            Text(poll.question).font(.system(size: size * 1.1, weight: .heavy)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            Text(poll.question).font(.display(size * 1.15)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             ForEach(poll.results, id: \.self) { result in
                 let share = total == 0 ? 0 : Double(result.votes) / Double(total)
                 VStack(alignment: .leading, spacing: size * 0.15) {
                     HStack {
                         Text(result.label).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                         Spacer(minLength: size * 0.4)
-                        Text("\(result.votes) · \(Int((share * 100).rounded()))%").monospacedDigit().opacity(0.75).fixedSize()
+                        Text("\(result.votes) · \(Int((share * 100).rounded()))%").monospacedDigit().fixedSize()
                     }
-                    .font(.system(size: size))
+                    .font(.system(size: size, weight: .medium))
                     GeometryReader { bar in
-                        Capsule().fill(.white.opacity(0.13))
-                            .overlay(alignment: .leading) { Capsule().fill(Self.yellow).frame(width: bar.size.width * share) }
+                        Capsule().fill(Color.pine.opacity(0.12))
+                            .overlay(alignment: .leading) { Capsule().fill(Color.cranberry).frame(width: bar.size.width * share) }
                     }
-                    .frame(height: size * 0.45)
+                    .frame(height: size * 0.5)
                 }
             }
         }
+        .foregroundStyle(Color.pine)
     }
 
     // MARK: Main column
@@ -120,26 +119,27 @@ struct DisplayView: View {
         VStack(alignment: .leading, spacing: Self.gap) {
             VStack(alignment: .leading, spacing: 0) {
                 if let current = state.current {
-                    Text(state.status == "final_swap" ? "FINAL SWAP" : "NOW UP").font(.system(size: 34, weight: .semibold)).opacity(0.8)
-                    Text(current.number.map { "#\($0) \(current.name)" } ?? current.name).font(.system(size: 120, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.4)
+                    Text(state.status == "final_swap" ? "FINAL SWAP" : "NOW UP").font(.system(size: 30, weight: .black)).tracking(3)
+                    InkText(current.number.map { "#\($0) \(current.name)" } ?? current.name, font: .display(120), stroke: 6, shadow: 8)
+                        .lineLimit(1).minimumScaleFactor(0.4)
                 } else {
-                    Text(state.name).font(.system(size: 110, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.4)
+                    InkText(state.name, font: .display(110), stroke: 6, shadow: 8).lineLimit(1).minimumScaleFactor(0.4)
                 }
-                Text(state.prompt).font(.system(size: 36)).opacity(0.85).lineLimit(1).minimumScaleFactor(0.6)
+                Text(state.prompt).font(.system(size: 36, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 36).padding(.vertical, 20)
-            .background(Self.red, in: RoundedRectangle(cornerRadius: 20))
+            .padding(.horizontal, 40).padding(.vertical, 24)
+            .inkCard(.cranberry, radius: 26, border: 6, shadow: 12)
 
             if let banner = state.banner {
                 Text(banner)
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.13))
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundStyle(Color.pine)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 28).padding(.vertical, 14)
-                    .background(Self.yellow, in: RoundedRectangle(cornerRadius: 16))
+                    .padding(.horizontal, 30).padding(.vertical, 16)
+                    .inkCard(.gold, radius: 20, shadow: 0)
             }
 
             GeometryReader { area in
@@ -196,68 +196,98 @@ struct DisplayView: View {
         let text = min(height * 0.2, 56)
         return VStack(alignment: .leading, spacing: 0) {
             Text(gift.name)
-                .font(.system(size: text * 1.3, weight: .heavy))
+                .font(.display(text * 1.35))
                 .lineLimit(2)
                 .minimumScaleFactor(0.5)
             Spacer(minLength: text * 0.2)
             HStack(alignment: .firstTextBaseline, spacing: text * 0.4) {
                 Text(String(repeating: "●", count: min(gift.steals, maxSteals)) + String(repeating: "○", count: max(0, maxSteals - gift.steals)))
                     .font(.system(size: text * 0.75))
+                    .foregroundStyle(Color.cranberry)
                     .tracking(text * 0.15)
                     .fixedSize()
                 Spacer(minLength: 0)
                 Text(gift.holder?.name ?? "")
-                    .font(.system(size: text * 0.8))
-                    .opacity(0.8)
+                    .font(.system(size: text * 0.8, weight: .medium))
+                    .opacity(0.75)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
         }
-        .padding(text * 0.55)
+        .foregroundStyle(Color.pine)
+        .padding(text * 0.6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Self.cardGreen, in: RoundedRectangle(cornerRadius: 16))
+        .inkCard(radius: 20, shadow: 8)
     }
 
     // MARK: Sidebar
 
+    /// Like the web page, which clips the sidebar, the locked gifts go when
+    /// the question and a long "Up next" list leave no room for them.
     private func sidebar(_ state: GameState) -> some View {
+        ViewThatFits(in: .vertical) {
+            sidebarCards(state, showLocked: true)
+            sidebarCards(state, showLocked: false)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func sidebarCards(_ state: GameState, showLocked: Bool) -> some View {
         VStack(spacing: Self.gap) {
             if let poll = state.poll {
                 pollView(poll, size: 28)
-                    .padding(20)
+                    .padding(24)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
+                    .inkCard()
             }
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Up next").font(.system(size: 40, weight: .bold)).padding(.bottom, 6)
-                if state.upNext.isEmpty {
-                    Text(state.status == "setup" ? "\(state.playerCount) joined so far" : "Nobody else waiting")
-                        .font(.system(size: 34)).opacity(0.6).padding(.vertical, 8)
-                }
-                ForEach(state.upNext, id: \.self) { person in
-                    HStack {
-                        Text(person.number.map { "#\($0)" } ?? "").fontWeight(.bold)
-                        Spacer()
-                        Text(person.name).lineLimit(1).minimumScaleFactor(0.6)
-                    }
-                    .font(.system(size: 40))
-                    .padding(.vertical, 10)
-                    .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.13)).frame(height: 1) }
-                }
+            if state.showUpNext {
+                upNextCard(state)
             }
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
 
             if state.status == "setup" {
                 bigJoinCard(state)
             } else {
                 smallJoinCard(state)
-                lockedCard(state)
-                Spacer(minLength: 0)
+                if showLocked {
+                    lockedCard(state)
+                }
             }
         }
-        .frame(maxHeight: .infinity)
+    }
+
+    /// The players after the current one. The host can list up to 10, so
+    /// more than five go in two columns, read down the left one first.
+    private func upNextCard(_ state: GameState) -> some View {
+        let people = state.upNext
+        let columns = people.count > 5 ? [Array(people.prefix((people.count + 1) / 2)), Array(people.dropFirst((people.count + 1) / 2))] : [people]
+        let size: CGFloat = columns.count > 1 ? 30 : 38
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("Up next").font(.display(44)).padding(.bottom, 4)
+            if people.isEmpty {
+                Text(state.status == "setup" ? "\(state.playerCount) joined so far" : "Nobody else waiting")
+                    .font(.system(size: 32, weight: .medium)).opacity(0.6).padding(.vertical, 8)
+            }
+            HStack(alignment: .top, spacing: 24) {
+                ForEach(columns.indices, id: \.self) { column in
+                    VStack(spacing: 0) {
+                        ForEach(columns[column], id: \.self) { person in
+                            HStack {
+                                Text(person.number.map { "#\($0)" } ?? "").fontWeight(.bold)
+                                Spacer(minLength: 8)
+                                Text(person.name).lineLimit(1).minimumScaleFactor(0.6)
+                            }
+                            .font(.system(size: size, weight: .medium))
+                            .padding(.vertical, size * 0.25)
+                            .overlay(alignment: .bottom) { DashedRule() }
+                        }
+                    }
+                }
+            }
+        }
+        .foregroundStyle(Color.pine)
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .inkCard()
     }
 
     private func joinText(_ state: GameState) -> String {
@@ -266,21 +296,22 @@ struct DisplayView: View {
 
     /// Before the game starts, the QR code fills the rest of the sidebar.
     private func bigJoinCard(_ state: GameState) -> some View {
-            VStack(spacing: 12) {
-                Text("Scan to join").font(.system(size: 40, weight: .bold))
-                QRCodeView(text: state.joinUrl)
-                    .padding(16)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 12))
-                    .frame(maxHeight: .infinity)
-                Text(joinText(state))
-                    .font(.system(size: 30)).opacity(0.75).lineLimit(1).minimumScaleFactor(0.5)
-                if !store.isLive {
-                    Text("Reconnecting…").font(.system(size: 22)).foregroundStyle(Self.yellow)
-                }
+        VStack(spacing: 12) {
+            Text("Scan to join").font(.display(44))
+            QRCodeView(text: state.joinUrl)
+                .padding(16)
+                .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                .frame(maxHeight: .infinity)
+            Text(joinText(state))
+                .font(.system(size: 30, weight: .medium)).lineLimit(1).minimumScaleFactor(0.5)
+            if !store.isLive {
+                Text("Reconnecting…").font(.system(size: 22, weight: .semibold)).foregroundStyle(Color.cranberry600)
             }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
+        }
+        .foregroundStyle(Color.pine)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .inkCard()
     }
 
     /// Gifts that can't be stolen any more, listed apart from the gifts in play.
@@ -289,20 +320,21 @@ struct DisplayView: View {
         let locked = state.gifts.filter(\.locked)
         if !locked.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text("🔒 Locked").font(.system(size: 34, weight: .bold)).padding(.bottom, 4)
+                Text("🔒 Locked").font(.display(40)).padding(.bottom, 4)
                 ForEach(locked) { gift in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(gift.name).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                        Text(gift.holder?.name ?? "").font(.system(size: 22)).opacity(0.7).lineLimit(1)
+                        Text(gift.holder?.name ?? "").font(.system(size: 22, weight: .medium)).opacity(0.7).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 8)
-                    .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.13)).frame(height: 1) }
+                    .overlay(alignment: .bottom) { DashedRule() }
                 }
             }
-            .padding(20)
+            .foregroundStyle(Color.pine)
+            .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
+            .inkCard()
         }
     }
 
@@ -315,15 +347,29 @@ struct DisplayView: View {
                 .frame(width: 130, height: 130)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Late? Scan to join").font(.system(size: 24, weight: .semibold))
-                Text(joinText(state)).font(.system(size: 20)).opacity(0.7).lineLimit(2).minimumScaleFactor(0.5)
+                Text(joinText(state)).font(.system(size: 20, weight: .medium)).lineLimit(2).minimumScaleFactor(0.5)
                 if !store.isLive {
-                    Text("Reconnecting…").font(.system(size: 18)).foregroundStyle(Self.yellow)
+                    Text("Reconnecting…").font(.system(size: 18, weight: .semibold)).foregroundStyle(Color.cranberry600)
                 }
             }
         }
-        .padding(16)
+        .foregroundStyle(Color.pine)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 20))
+        .inkCard()
+    }
+}
+
+/// The dashed divider under each row of a sidebar card.
+private struct DashedRule: View {
+    var body: some View {
+        Line().stroke(Color.pine.opacity(0.2), style: StrokeStyle(lineWidth: 3, dash: [9, 6])).frame(height: 3)
+    }
+
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { $0.move(to: CGPoint(x: 0, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
+        }
     }
 }
 
@@ -352,25 +398,21 @@ private struct WordCloudView: View {
     let gifts: [GameState.Gift]
     let size: CGSize
 
-    private static let palette: [Color] = [
-        Color(red: 0.992, green: 0.902, blue: 0.541), Color(red: 0.988, green: 0.647, blue: 0.647),
-        Color(red: 0.525, green: 0.937, blue: 0.675), Color(red: 0.576, green: 0.773, blue: 0.992),
-        Color(red: 0.976, green: 0.659, blue: 0.831), .white, Color(red: 0.992, green: 0.729, blue: 0.455),
-    ]
+    private static let palette: [Color] = [.gold, .snow, .cranberry400, .gold300, .cream]
     private static let hGap: CGFloat = 0.6 // in ems
 
     var body: some View {
         if gifts.isEmpty {
-            Text("No gifts opened yet").font(.system(size: 64, weight: .heavy)).opacity(0.6)
+            InkText("No gifts opened yet", font: .display(72), stroke: 4, shadow: 5)
                 .frame(width: size.width, height: size.height)
         } else {
             let words = gifts.sorted { ($0.id * 7919) % 13 < ($1.id * 7919) % 13 }
             let base = Self.fittingSize(for: words, in: size)
             CenteredFlow(spacing: base * Self.hGap) {
                 ForEach(words) { gift in
-                    Text(gift.name)
-                        .font(.system(size: base * Self.weight(gift), weight: .heavy))
-                        .foregroundStyle(Self.palette[gift.id % Self.palette.count])
+                    let size = base * Self.weight(gift)
+                    InkText(gift.name, font: .display(size), color: Self.palette[gift.id % Self.palette.count],
+                            stroke: size * 0.04, shadow: size * 0.05)
                         .lineLimit(1)
                         .fixedSize()
                 }
@@ -399,8 +441,9 @@ private struct WordCloudView: View {
         var lineWidth: CGFloat = 0
         var lineTallest: CGFloat = 0
         for gift in words {
-            let font = UIFont.systemFont(ofSize: base * weight(gift), weight: .heavy)
-            let width = (gift.name as NSString).size(withAttributes: [.font: font]).width
+            let font = UIFont(name: "LilitaOne", size: base * weight(gift)) ?? .systemFont(ofSize: base * weight(gift), weight: .heavy)
+            // Leave room for the ink outline and shadow around each word.
+            let width = (gift.name as NSString).size(withAttributes: [.font: font]).width + font.pointSize * 0.13
             if width > size.width { return false }
             if lineWidth > 0, lineWidth + gap + width > size.width {
                 totalHeight += lineTallest
@@ -454,35 +497,5 @@ private struct CenteredFlow: Layout {
             }
         }
         return rows
-    }
-}
-
-/// Snow falling behind everything. Each flake's position is a function of
-/// time, so the view keeps no state.
-private struct SnowView: View {
-    private struct Flake {
-        let x, y, radius, speed, phase: Double
-    }
-
-    private static let flakes: [Flake] = (0..<160).map { _ in
-        Flake(x: .random(in: 0...1), y: .random(in: 0...1), radius: .random(in: 1.5...5),
-              speed: .random(in: 0.02...0.07), phase: .random(in: 0...(2 * .pi)))
-    }
-
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            let time = timeline.date.timeIntervalSinceReferenceDate
-            Canvas { context, size in
-                for flake in Self.flakes {
-                    let fall = flake.speed * (0.5 + flake.radius / 4)
-                    let y = (flake.y + time * fall).truncatingRemainder(dividingBy: 1.04) - 0.02
-                    let x = flake.x + sin(time + flake.phase) * 0.01
-                    let rect = CGRect(x: x * size.width - flake.radius, y: y * size.height - flake.radius,
-                                      width: flake.radius * 2, height: flake.radius * 2)
-                    context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.8)))
-                }
-            }
-        }
-        .allowsHitTesting(false)
     }
 }

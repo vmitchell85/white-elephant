@@ -2,21 +2,21 @@ import SwiftUI
 
 @main
 struct WhiteElephantTVApp: App {
-    /// The Laravel app's address (its APP_URL). Defaults to the `ServerURL`
-    /// build setting and can be changed on the TV from the setup screen.
-    @AppStorage("serverURL") private var serverURL: String = Bundle.main.object(forInfoDictionaryKey: "ServerURL") as? String ?? ""
     /// The game's join code, shown on the host's control panel.
     @AppStorage("gameCode") private var gameCode: String = ""
 
     var body: some Scene {
         WindowGroup {
-            RootView(serverURL: $serverURL, gameCode: $gameCode)
+            RootView(gameCode: $gameCode)
         }
     }
 }
 
 struct RootView: View {
-    @Binding var serverURL: String
+    /// The Laravel app's address (its APP_URL), from the `SERVER_URL` build
+    /// setting: https://we.krakero.dev unless a local build overrides it.
+    private static let serverURL = URL(string: Bundle.main.object(forInfoDictionaryKey: "ServerURL") as? String ?? "")!
+
     @Binding var gameCode: String
     @State private var store: GameStore?
     @State private var showingSetup = false
@@ -26,7 +26,7 @@ struct RootView: View {
             if let store, !showingSetup {
                 DisplayView(store: store, onSettings: { showingSetup = true })
             } else {
-                SetupView(serverURL: $serverURL, gameCode: $gameCode) {
+                SetupView(gameCode: $gameCode) {
                     showingSetup = false
                     connect()
                 }
@@ -37,21 +37,19 @@ struct RootView: View {
 
     private func connect() {
         store?.stop()
-        guard let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)), url.scheme?.hasPrefix("http") == true, !gameCode.isEmpty else {
+        guard !gameCode.isEmpty else {
             store = nil
             return
         }
-        let newStore = GameStore(serverURL: url, gameCode: gameCode)
+        let newStore = GameStore(serverURL: Self.serverURL, gameCode: gameCode)
         newStore.start()
         store = newStore
     }
 }
 
 struct SetupView: View {
-    @Binding var serverURL: String
     @Binding var gameCode: String
     var onSave: () -> Void
-    @State private var draft = ""
     @State private var codeDraft = ""
 
     private var cleanCode: String {
@@ -59,28 +57,30 @@ struct SetupView: View {
     }
 
     var body: some View {
+        ZStack {
+            StageView()
+            form
+        }
+    }
+
+    private var form: some View {
         VStack(spacing: 40) {
-            Text("🎁 White Elephant").font(.system(size: 76, weight: .heavy))
-            Text("Enter the party app's address (its APP_URL) and the game code from the host panel.")
-                .foregroundStyle(.secondary)
-            TextField("https://example.com", text: $draft)
-                .keyboardType(.URL)
-                .textContentType(.URL)
-                .frame(width: 900)
+            InkText("White Elephant", font: .display(96), stroke: 5, shadow: 7)
+            Text("Enter the game code from the host panel.")
+                .font(.system(size: 32, weight: .semibold))
+                .foregroundStyle(Color.snow)
             TextField("Game code", text: $codeDraft)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .frame(width: 900)
             Button("Connect", action: {
-                serverURL = draft
                 gameCode = cleanCode
                 onSave()
             })
-            .disabled(URL(string: draft)?.scheme?.hasPrefix("http") != true || cleanCode.isEmpty)
+            .disabled(cleanCode.isEmpty)
         }
         .padding(80)
         .onAppear {
-            draft = serverURL
             codeDraft = gameCode
         }
     }

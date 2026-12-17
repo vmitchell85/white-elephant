@@ -28,7 +28,10 @@ struct GameState: Decodable, Equatable {
     let current: Person?
     let prompt: String
     let banner: String?
+    /// The players after the current one, as many as the host chose (up to 10).
     let upNext: [Person]
+    /// Whether the host shows the "Up next" list at all.
+    let showUpNext: Bool
     let gifts: [Gift]
     let wrappedCount: Int
     let wordCloud: Bool

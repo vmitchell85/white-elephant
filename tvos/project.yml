@@ -22,13 +22,15 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         INFOPLIST_KEY_CFBundleDisplayName: White Elephant
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
-        # The Laravel app's APP_URL. It can also be changed on the TV (Play/Pause).
+        # The Laravel app's APP_URL. The TV only asks for the game code.
         SERVER_URL: "https://we.krakero.dev"
     info:
       path: WhiteElephantTV/Info.plist
       properties:
         ServerURL: $(SERVER_URL)
         UILaunchScreen: {}
+        # Lilita One, the web app's game-show heading font (SIL OFL, see Fonts/OFL.txt).
+        UIAppFonts: [LilitaOne-Regular.ttf]
         NSAppTransportSecurity:
           # Allows plain http for testing against a local machine; production uses https.
           NSAllowsArbitraryLoads: true
