@@ -56,6 +56,9 @@ struct DisplayView: View {
         .foregroundStyle(Color.snow)
         .focusable()
         .onPlayPauseCommand(perform: onSettings)
+        // The TV shows the game for hours without anyone touching the remote, so keep the screensaver away.
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .animation(.easeInOut(duration: 0.3), value: store.state)
     }
 
