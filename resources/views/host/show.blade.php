@@ -220,9 +220,6 @@
                     @csrf
                     <input name="name" required maxlength="40" placeholder="Add a player by name" class="{{ $input }} min-w-0 flex-1" aria-label="Player name">
                     <button class="rounded-md bg-pine-700 px-3 py-1.5 text-sm font-semibold hover:bg-pine-600">Add</button>
-                    @if ($game->numbersDrawn())
-                        <button name="random_spot" value="1" class="rounded-md bg-pine-700 px-3 py-1.5 text-sm hover:bg-pine-600" title="Put them at a random spot among the players who haven't gone yet">🎲 Random spot</button>
-                    @endif
                 </form>
             @endif
 

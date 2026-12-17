@@ -30,7 +30,9 @@ class GuestAndDisplayTest extends TestCase
         $game->setNumber($ann->refresh(), 1);
         $game->start();
         $game->showNumbers(true);
+        $game->open('Mug');
 
+        // Bob is up, so the only spot left for a late guest is after him.
         $response = $this->post("/g/{$this->game->code}", ['name' => 'Zoe']);
         $response->assertRedirect("/g/{$this->game->code}/me");
         $token = Player::where('name', 'Zoe')->value('guest_token');
@@ -39,11 +41,8 @@ class GuestAndDisplayTest extends TestCase
         $this->withCookie('guest_token', $token)->get("/g/{$this->game->code}/me")
             ->assertOk()
             ->assertSee('#3')
-            ->assertSee('2 turns until yours')
-            ->assertSeeInOrder(['Now up', '#1 Ann', 'Up next', '#2 Bob', '#3 You']);
-
-        $game->open('Mug');
-        $this->withCookie('guest_token', $token)->get("/g/{$this->game->code}/me")->assertSee('1 turn until yours');
+            ->assertSee('1 turn until yours')
+            ->assertSeeInOrder(['Now up', '#2 Bob', 'Up next', '#3 You']);
 
         $game->open('Socks');
         $this->withCookie('guest_token', $token)->get("/g/{$this->game->code}/me")->assertSee("It's your turn!", false);

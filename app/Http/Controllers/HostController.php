@@ -52,15 +52,9 @@ class HostController extends Controller
     {
         $name = $request->validate(['name' => ['required', 'string', 'max:40']])['name'];
 
-        if ($request->boolean('random_spot')) {
-            $player = $game->insertPlayerRandomly($name);
+        $player = $game->addPlayer($name);
 
-            return back()->with('status', "{$player->name} was placed at #{$player->number}.");
-        }
-
-        $game->addPlayer($name);
-
-        return back();
+        return $player->number === null ? back() : back()->with('status', "{$player->name} was placed at #{$player->number}.");
     }
 
     public function renamePlayer(Request $request, Game $game, Player $player): RedirectResponse

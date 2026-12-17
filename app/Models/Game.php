@@ -293,30 +293,16 @@ class Game extends Model
     }
 
     /**
-     * Add a player. Once numbers are drawn, newcomers take the next number.
+     * Add a player. Before numbers are drawn they get none. After that they land
+     * at a random spot among the players who haven't had a turn yet, never ahead
+     * of whoever is up now, and everyone from that spot on moves back one number.
      */
     public function addPlayer(string $name, ?string $guestToken = null): Player
     {
         $this->ensure($this->acceptsPlayers(), 'The game is no longer taking new players.');
 
-        return $this->record('join', "{$name} joined", function () use ($name, $guestToken) {
-            $number = $this->numbersDrawn() ? $this->players()->max('number') + 1 : null;
-
-            return $this->players()->create(['name' => $name, 'number' => $number, 'guest_token' => $guestToken]);
-        });
-    }
-
-    /**
-     * Add a player at a random spot among the players who haven't had a turn
-     * yet, never ahead of whoever is up now. Everyone from that spot on moves
-     * back one number. Before numbers are drawn this is a normal add.
-     */
-    public function insertPlayerRandomly(string $name): Player
-    {
-        $this->ensure($this->acceptsPlayers(), 'The game is no longer taking new players.');
-
         if (! $this->numbersDrawn()) {
-            return $this->addPlayer($name);
+            return $this->record('join', "{$name} joined", fn () => $this->players()->create(['name' => $name, 'guest_token' => $guestToken]));
         }
 
         $last = (int) $this->players()->max('number') + 1;
@@ -326,10 +312,10 @@ class Game extends Model
         };
         $number = random_int($first, $last);
 
-        return $this->record('join', "{$name} joined at #{$number}", function () use ($name, $number) {
+        return $this->record('join', "{$name} joined at #{$number}", function () use ($name, $guestToken, $number) {
             $this->players()->where('number', '>=', $number)->increment('number');
 
-            return $this->players()->create(['name' => $name, 'number' => $number]);
+            return $this->players()->create(['name' => $name, 'number' => $number, 'guest_token' => $guestToken]);
         });
     }
 

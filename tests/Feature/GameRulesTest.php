@@ -56,7 +56,7 @@ class GameRulesTest extends TestCase
         return Gift::where('name', $name)->firstOrFail();
     }
 
-    public function test_draw_assigns_each_player_a_unique_number_and_late_joiners_take_the_next(): void
+    public function test_draw_assigns_each_player_a_unique_number(): void
     {
         $game = $this->game;
         foreach (['Ann', 'Bob', 'Cat', 'Dan'] as $name) {
@@ -69,9 +69,6 @@ class GameRulesTest extends TestCase
         $game->setNumber($this->player('Cat'), 1);
         $this->assertSame(1, $this->player('Cat')->number);
         $this->assertEqualsCanonicalizing([1, 2, 3, 4], Player::pluck('number')->all());
-
-        $game->start();
-        $this->assertSame(5, $game->addPlayer('Late')->number);
     }
 
     public function test_a_steal_gives_the_victim_an_interrupt_turn_and_blocks_steal_back(): void
@@ -186,7 +183,7 @@ class GameRulesTest extends TestCase
         $this->assertSame('Bob', $this->gift('Scarf')->holder->name);
     }
 
-    public function test_random_insert_only_lands_among_players_who_have_not_gone(): void
+    public function test_late_joiners_land_randomly_among_players_who_have_not_gone(): void
     {
         $game = $this->startGame(['Ann', 'Bob', 'Cat', 'Dan', 'Eve']);
         $game->open('Mug');
@@ -194,7 +191,7 @@ class GameRulesTest extends TestCase
         $game->steal($this->gift('Mug')); // Cat steals from Ann: Ann (#1) is up, Dan and Eve haven't gone.
 
         foreach (range(1, 20) as $i) {
-            $inserted = $game->insertPlayerRandomly("New {$i}");
+            $inserted = $game->addPlayer("New {$i}");
 
             $this->assertGreaterThanOrEqual(4, $inserted->number);
             $this->assertSame('Ann', $game->currentPlayer()->name);
